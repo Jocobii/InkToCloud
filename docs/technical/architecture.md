@@ -232,7 +232,7 @@ Documents missing from the tablet are *retired*: moved to a separate Drive folde
 
 | Command | Effect |
 |---|---|
-| `inktocloud connect` | Asks for the receiver URL, creates a key, pairs with the receiver, and saves both |
+| `inktocloud connect` | Asks for the receiver URL and the code from `setup`, creates a key, pairs with the receiver, and saves both |
 | `inktocloud run` | Runs a backup now |
 | `inktocloud run --only "Name"` | Backs up one document |
 | `inktocloud run --confirm-missing` | Also retires many missing documents |

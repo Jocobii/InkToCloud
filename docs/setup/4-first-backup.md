@@ -1,4 +1,4 @@
-# 4. Make your first backup
+# 4. Check your first backup
 
 [Home](../../README.md) · [1. Before you start](1-before-you-start.md) · [2. Google Drive](2-google-drive.md) · [3. Tablet](3-tablet.md) · **4. First backup**
 

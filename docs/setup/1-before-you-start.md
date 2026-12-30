@@ -14,7 +14,7 @@ Read this page before you change anything. If a part of it sounds uncomfortable,
 
 ## What you need
 
-- [ ] A **Paper Pro with system version 3.29.1.0**. To check, open **Settings > General > Software** on the tablet.
+- [ ] A **Paper Pro with system version 3.29.1.0**. To check, open **Settings > General > Software** on the tablet. On a Paper Pro Move, a Paper Pure or another version, the installer warns you that nobody has tested it and asks if you want to continue. It does not work on the reMarkable 1 or 2 yet.
 - [ ] **Developer mode** turned on. See below.
 - [ ] A **Google account** with enough free space for your notebooks.
 - [ ] A **computer** and the tablet's **USB cable**, only for the setup. These steps were tested on a Mac. They should also work on Linux. Windows needs different commands, which are not written yet.

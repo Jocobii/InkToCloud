@@ -61,4 +61,4 @@ If you see something else, look in [Something does not work](../help/troubleshoo
 
 ---
 
-Next: [4. Make your first backup](4-first-backup.md)
+Next: [4. Check your first backup](4-first-backup.md)

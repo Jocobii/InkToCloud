@@ -16,12 +16,31 @@ Find the message you see.
 
 | What you see | What to do |
 |---|---|
-| `the receiver is not accepting tablets` | In Apps Script, run **setup** and connect again within 30 minutes |
+| `the receiver is not accepting tablets` | In Apps Script, run **setup** and [connect again](#connect-again) within 30 minutes |
 | `that is not the code that setup shows` | Type the newest code. Each time you run **setup**, the earlier code stops working |
 | `the receiver reported wrong_code` | The program on the tablet is older than the receiver. [Copy it again](../setup/3-tablet.md) |
 | `not a web app URL` | Copy the **Web app URL**. It starts with `https://script.google.com/` and ends in `/exec` |
 | `Google returned a web page instead of an answer` | In Apps Script, check that **Who has access** is **Anyone** |
-| `the receiver refused this tablet` | Another device was connected later, or access was removed. Run **setup** and connect again |
+| `the receiver refused this tablet` | Another device was connected later, or access was removed. Run **setup** and [connect again](#connect-again) |
+
+### Connect again
+
+Use this if the tablet is already installed but must connect again, or to another Google account:
+
+```sh
+ssh -t root@10.11.99.1 /home/root/inktocloud connect
+```
+
+Paste the web app URL and type the newest code from **setup**. If it is another account, the next backup sends everything again.
+
+## Installing
+
+| What you see | What to do |
+|---|---|
+| `nobody has tested InkToCloud on your tablet` | Read the notice. Type `yes` only if you accept the risk. Anything else stops without changes |
+| `this program cannot run on this tablet` | The reMarkable 1 and 2 are not supported yet |
+| `does not match its checksum` | The download is damaged or was changed. Delete it and download it again from this project's page |
+| `the copy does not work on the tablet` | Unlock the tablet, check the cable and run the script again. The earlier version is still there |
 
 ## Backing up
 

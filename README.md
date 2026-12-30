@@ -40,9 +40,11 @@ There is no InkToCloud server. The people who make InkToCloud never receive your
 | Your tablet | Can I use it? |
 |---|---|
 | Paper Pro with system version 3.29.1.0 | Yes, for testing |
-| Paper Pro with another version | Not tested yet |
-| Paper Pro Move or Paper Pure | Not tested yet |
-| reMarkable 1 or 2 | Not tested yet |
+| Paper Pro with another version | Nobody has tested it. The installer warns you and asks if you accept the risk |
+| Paper Pro Move or Paper Pure | The same as above |
+| reMarkable 1 or 2 | Not yet. The program is not built for them |
+
+Where nobody has tested it, the installer leaves automatic backups off.
 
 You also need a Google account and a computer for the setup. A Mac is not required, but the guides have only been tested on one. On Linux the same commands should work. On Windows some of them are different, and that guide is not written yet.
 
@@ -56,8 +58,8 @@ Follow these in order:
 
 1. [Before you start](docs/setup/1-before-you-start.md): what you need and what could go wrong
 2. [Prepare Google Drive](docs/setup/2-google-drive.md)
-3. [Prepare the tablet](docs/setup/3-tablet.md)
-4. [Make your first backup](docs/setup/4-first-backup.md), and check that you can restore it
+3. [Prepare the tablet](docs/setup/3-tablet.md): one script installs the program, connects it and makes the first backup
+4. [Check your first backup](docs/setup/4-first-backup.md), and that you can restore it
 
 ## Common questions
 
@@ -69,6 +71,9 @@ It only reads your notes. For automatic backups, the tablet itself blocks the pr
 
 **Does it use a lot of battery?**
 We do not know yet. The tests are in progress. It works for a moment every 15 minutes while the tablet is awake, and it never wakes it up.
+
+**What if a notebook gets damaged and the damaged copy is saved?**
+InkToCloud asks Drive to keep one earlier version for each day with changes. See [An older version](docs/help/restore.md#an-older-version).
 
 **What happens if I restart the tablet?**
 Automatic backups stop, and you have to turn them on again. This will change in a later version.

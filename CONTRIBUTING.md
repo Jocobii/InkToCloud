@@ -23,6 +23,7 @@ Issues and pull requests are public. Do not include notebooks, document names, p
    go vet ./...
    go test -race ./...
    (cd receiver && npm test)
+   ./scripts/test.sh
    ```
 
 4. Add a test for what you change.
