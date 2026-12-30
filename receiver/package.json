@@ -1,0 +1,11 @@
+{
+  "name": "inktocloud-receiver",
+  "private": true,
+  "description": "Google Apps Script that saves InkToCloud backups to Drive",
+  "license": "MIT",
+  "type": "module",
+  "engines": { "node": ">=22" },
+  "scripts": {
+    "test": "node --test"
+  }
+}

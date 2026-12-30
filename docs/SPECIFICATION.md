@@ -242,7 +242,7 @@ Documents missing from the tablet are *retired*: moved to a separate Drive folde
 
 | Command | Effect |
 |---|---|
-| `inktocloud connect` | Reads the connection code without showing it, checks it, and saves the key |
+| `inktocloud connect` | Asks for the receiver URL, creates a key, pairs with the receiver, and saves both |
 | `inktocloud run` | Runs a backup now |
 | `inktocloud run --only "Name"` | Backs up one document |
 | `inktocloud status` | Shows the last backup, pending documents and errors |
@@ -285,7 +285,8 @@ InkToCloud/
 
 - It must reject a request before decoding any document if the key is wrong.
 - It must check size and SHA-256 before writing to Drive.
-- It must link each document ID to one Drive file ID, so renames do not create duplicates.
+- It must link each document ID to one Drive file ID, so renames do not create duplicates. Script properties hold these links. Google allows 500 KB in total, enough for several thousand documents.
+- Renaming a folder on the tablet creates the new folder and moves its documents. The old folder stays empty in Drive, because the receiver deletes nothing.
 - It must use a script lock, so two requests cannot create the same folder twice.
 - It must not offer any action that reads or permanently deletes backups.
 - Repeating a request must be safe. The same document and hash give the same result.
@@ -318,6 +319,7 @@ Every request is an HTTPS `POST` with a JSON body. The key travels in the body, 
 
 | Action | Purpose | Archive |
 |---|---|---|
+| `pair` | Connect a tablet while pairing is open | No |
 | `ping` | Check the connection | No |
 | `put` | Create or update a document | Yes |
 | `move` | Rename or move without uploading again | No |
@@ -334,12 +336,27 @@ Every request is an HTTPS `POST` with a JSON body. The key travels in the body, 
 | Code | Meaning | Retry |
 |---|---|---|
 | `unauthorized` | Wrong or revoked key | No; stop the run |
+| `pairing_closed` | Pairing was not opened, expired or was already used | No; ask the owner to run `setup` |
+| `unknown_document` | Nothing to move or retire | No; send a `put` if the document exists |
 | `unsupported_version` | Agent and receiver do not match | No; ask the owner to update |
 | `invalid_request` | Missing or malformed field | No |
 | `invalid_archive` | Size or hash does not match | Once |
 | `too_large` | Over the size limit | No |
 | `busy` | Another request holds the lock | Yes |
 | `drive_error` | Drive failed or is out of space | Yes, next run |
+
+### Pairing
+
+The owner never sees or copies a key.
+
+1. The owner runs `setup` in the receiver, which opens pairing for 30 minutes.
+2. The owner deploys the receiver and gives its URL to the tablet.
+3. The tablet creates a random 256-bit key, written as 64 hexadecimal characters, and sends it with `pair`.
+4. The receiver stores a hash of the key and closes pairing.
+
+If another device paired first, the tablet gets `pairing_closed`. The owner then runs `setup` and pairs again, which replaces the earlier key.
+
+### Transport
 
 Apps Script answers through a redirect and may return an HTML error page. The agent must follow redirects only to Google hosts over HTTPS, and must treat a non-JSON answer as a failure.
 
@@ -359,6 +376,7 @@ Apps Script answers through a redirect and may return an HTML error page. The ag
 | The key is stolen | It can only send, move and retire; replacing it in Google revokes it | An attacker could upload junk or overwrite a backup; Drive keeps old versions only for a limited time |
 | The tablet is lost | No Google credentials are stored on it | Root access or developer mode weakens protection of the notes themselves |
 | A bug tries to change notes | The system mounts everything read-only for the agent, except its own folder | A fault in the operating system itself |
+| Someone else pairs first | Pairing opens only by the owner, for 30 minutes and one tablet; the owner's tablet reports it closed | Junk could arrive until the owner runs `setup` or `disconnectTablet` |
 | Someone guesses requests | Key of at least 256 random bits | None significant |
 | A malicious release | Reviewed changes, checksums and signed build provenance | The owner must install from the official source |
 | The Google account is breached | Recommend two-step verification | Backups are not end-to-end encrypted in v1 |
@@ -526,9 +544,9 @@ Releases follow [Semantic Versioning](https://semver.org). GitHub Actions builds
 
 1. Back up the tablet with reManager.
 2. Copy the receiver project, run `setup`, and accept the permission.
-3. Deploy it as a web app that runs as the owner and accepts anyone. Copy the connection code.
+3. Deploy it as a web app that runs as the owner and accepts anyone. Copy its URL.
 4. Install the InkToCloud package from reManager.
-5. In the reManager terminal, run `inktocloud connect` and paste the code.
+5. In the reManager terminal, run `inktocloud connect` and paste the URL. Do this within 30 minutes of running `setup`.
 6. Run `inktocloud run --only "Test notebook"`, restore the result, and erase a stroke to confirm it is editable.
 
 Google may warn that the app is not verified, because each owner runs their own copy. The guide must explain the warning and link to the source code.
