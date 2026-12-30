@@ -4,14 +4,17 @@
 
 | | |
 |---|---|
-| Status | Draft; M0 proof of concept passed on a Paper Pro |
-| Version | 0.3.0 |
+| Status | Draft; M0 passed, M1 written but not yet tested on a tablet |
+| Version | 0.4.0 |
 | Last updated | 2026-12-29 |
 | License | MIT (proposed) |
 
 InkToCloud backs up reMarkable notebooks, in their original editable format, directly from the tablet to the owner's Google Drive. It uses neither the reMarkable cloud nor a server run by this project.
 
 InkToCloud is an independent project. It is not affiliated with or endorsed by reMarkable AS or Google.
+
+> [!IMPORTANT]
+> Every test on real hardware was made on one Paper Pro with system version **3.29.1.0**. See [what has been tested](testing.md).
 
 The words **must**, **should** and **may** mark required, recommended and optional behavior.
 
@@ -55,6 +58,12 @@ The official Google Drive integration exports a PDF, one document at a time. A P
 ### Out of scope for v1
 
 - PDF export, a Drive-to-tablet inbox and other destinations. These may come later.
+
+### Not written yet
+
+- F7, choosing folders
+- The permanent timer and the Vellum package
+- Refusing untested models and system versions
 
 ### Non-goals
 
@@ -132,7 +141,7 @@ flowchart TB
 
 // Source reads documents from the tablet.
 type Source interface {
-	List(ctx context.Context) ([]Document, error)
+	List(ctx context.Context) (Listing, error)
 	Package(ctx context.Context, doc Document, w io.Writer) error
 }
 
@@ -140,13 +149,13 @@ type Source interface {
 type Destination interface {
 	Put(ctx context.Context, doc Document, archive Archive) error
 	Move(ctx context.Context, doc Document) error
-	Retire(ctx context.Context, id DocumentID) error
+	Retire(ctx context.Context, doc Document) error
 }
 
 // StateStore remembers what the destination has confirmed.
 type StateStore interface {
-	Load(ctx context.Context) (State, error)
-	Save(ctx context.Context, state State) error
+	Load() (State, error)
+	Save(state State) error
 }
 ```
 
@@ -219,7 +228,7 @@ These are starting values. Measurements on a real tablet may change them.
 | Memory | 64 MB | `MemoryMax`, plus a lower `GOMEMLIMIT` |
 | Processor | 20% of one core, lowest priority | `CPUQuota`, `Nice` |
 | Disk activity | Idle priority | `IOSchedulingClass` |
-| Run time | 5 minutes | `TimeoutStartSec` |
+| Run time | No new document after 4 minutes; 10 minutes at most | Agent, `TimeoutStartSec` |
 | Free space | Keep at least 500 MB free | Agent check before packaging |
 | Upload size | 35 MB per document | Agent and receiver |
 
@@ -231,12 +240,12 @@ Documents live in one flat folder, `/home/root/.local/share/remarkable/xochitl`.
 
 - An archive contains the files that belong to one document ID, in a fixed order with fixed timestamps. The same content always gives the same SHA-256.
 - Thumbnails and caches are left out.
-- A change to "last opened" alone must not trigger an upload.
+- Changes are detected by comparing the names, sizes and dates of a document's files. The metadata file is left out, so opening a document does not count as a change by itself.
 - Unknown files that belong to a document are included and logged by type, so new formats are not lost silently.
 
 ### Deleted documents
 
-Documents missing from the tablet are *retired*: moved to a separate Drive folder. As a safeguard, if more than 10 documents or 20% of the library disappear at once, the agent retires none and asks the owner to confirm.
+Documents missing from the tablet are *retired*: moved to a separate Drive folder. As a safeguard, the agent retires none and asks the owner to confirm if more than 10 documents disappear at once, or more than 2 that make up over 20% of the library. Documents that exist but cannot be read are never retired.
 
 ### Commands
 
@@ -245,6 +254,11 @@ Documents missing from the tablet are *retired*: moved to a separate Drive folde
 | `inktocloud connect` | Asks for the receiver URL, creates a key, pairs with the receiver, and saves both |
 | `inktocloud run` | Runs a backup now |
 | `inktocloud run --only "Name"` | Backs up one document |
+| `inktocloud run --confirm-missing` | Also retires many missing documents |
+| `inktocloud schedule --until-restart` | Turns on automatic backups until the tablet restarts |
+| `inktocloud unschedule` | Turns them off |
+| `inktocloud export --name "Name"` | Writes one document to standard output |
+| `inktocloud measurements` | Compares battery use with and without backups |
 | `inktocloud status` | Shows the last backup, pending documents and errors |
 | `inktocloud disconnect` | Stops the timer and deletes the key |
 
@@ -257,6 +271,7 @@ Exit codes: `0` success, `1` some documents failed, `2` invalid use or configura
 | `/home/root/.config/inktocloud/config.json` | Receiver URL, key and settings | `0600` |
 | `/home/root/.local/share/inktocloud/state.json` | Confirmed versions | `0600` |
 | `/home/root/.local/share/inktocloud/tmp/` | Temporary archives | `0700` |
+| `/home/root/.local/share/inktocloud/measurements.csv` | Battery, memory and processor use, only if requested | `0600` |
 
 State is written to a temporary file and then renamed, so a power loss cannot leave it half written. If state is lost, the agent uploads everything again and the receiver updates the existing files.
 
@@ -386,14 +401,15 @@ Apps Script answers through a redirect and may return an HTML error page. The ag
 ```ini
 [Service]
 Type=oneshot
-ExecStart=/home/root/.local/bin/inktocloud run
+ExecStart=/home/root/inktocloud run --auto
+SuccessExitStatus=3
 UMask=0077
 Environment=GOMEMLIMIT=48MiB
 MemoryMax=64M
 CPUQuota=20%
 Nice=19
 IOSchedulingClass=idle
-TimeoutStartSec=5min
+TimeoutStartSec=10min
 NoNewPrivileges=yes
 CapabilityBoundingSet=
 ProtectSystem=strict
@@ -409,6 +425,10 @@ OnBootSec=5min
 OnUnitInactiveSec=15min
 WakeSystem=false
 ```
+
+During the trial, these units live in `/run/systemd/system`, which the system empties when it restarts. A permanent timer comes with M2.
+
+The agent does not trust that the sandbox works. Before starting the timer, and again on every automatic run, it checks that it cannot write to the notes folder and that its memory is limited. Otherwise it refuses to work.
 
 Boot must not depend on this service. The agent must not change the notes app, the bootloader, the display or XOVI.
 
@@ -493,17 +513,19 @@ InkToCloud/
 │   ├── xochitl/             # Reads and packages tablet documents
 │   ├── receiver/            # HTTPS client
 │   ├── store/               # Local state
-│   ├── config/              # Settings and key file
-│   └── device/              # Battery, charging, network and free space
+│   ├── config/              # Receiver URL and key
+│   ├── atomicfile/          # Replaces private files safely
+│   ├── device/              # Battery, network, storage and system limits
+│   ├── schedule/            # systemd service and timer
+│   └── measure/             # Battery and memory records for the trial
 ├── receiver/                # Apps Script web app and its tests
 ├── packaging/
-│   ├── systemd/             # Service and timer
 │   └── vellum/              # Package definition
 ├── docs/
 │   ├── SPECIFICATION.md     # This file
-│   ├── installation.md
-│   ├── restore.md
-│   └── troubleshooting.md
+│   ├── testing.md           # What was tested, and where
+│   ├── proof-of-concept.md
+│   └── automatic-backup.md
 ├── testdata/                # Synthetic notebooks only
 ├── .github/                 # Workflows and issue templates
 ├── CHANGELOG.md

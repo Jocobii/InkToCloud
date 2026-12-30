@@ -1,5 +1,8 @@
 # Proof of concept: export and restore one notebook
 
+> [!IMPORTANT]
+> This was done on one Paper Pro with system version **3.29.1.0**. Other models and versions have not been tested. See [what has been tested](testing.md).
+
 This test answers one question: can an archive built from the tablet's files be restored as an editable notebook?
 
 It copies one program to the tablet, runs it by hand and removes it. It installs no service. Steps 1 to 5 send nothing to the internet; step 6 uploads to your own Drive.
