@@ -4,7 +4,7 @@
 
 | | |
 |---|---|
-| Status | Draft, proof of concept in progress |
+| Status | Draft; M0 proof of concept passed on a Paper Pro |
 | Version | 0.3.0 |
 | Last updated | 2026-12-29 |
 | License | MIT (proposed) |
@@ -166,7 +166,7 @@ One code base serves every model. Only the build, the system paths and the insta
 
 | Model | Processor build | SSH access | Status |
 |---|---|---|---|
-| Paper Pro | ARM64 | Developer mode | First target; export and restore tested by hand |
+| Paper Pro | ARM64 | Developer mode | First target; upload and restore tested by hand |
 | Paper Pro Move | ARM64 | Developer mode | Planned |
 | Paper Pure | ARM64 | Developer mode | Planned |
 | reMarkable 2 | ARMv7 | Available without developer mode | Planned |
@@ -595,7 +595,7 @@ Only the assumptions listed under the table have been tested. The rest are still
 | A10 | The limits suit older tablets, especially the reMarkable 1 | M3 |
 | A11 | Uploading an archive creates a new document, even if the original is still on the tablet | M0 |
 
-**Confirmed on a Paper Pro with system 3.29.1.0, on 2026-12-29:** A1 and A11, with a one-page handwritten notebook. See the [proof of concept](proof-of-concept.md). PDFs, EPUBs and other models have not been tested.
+**Confirmed on a Paper Pro with system 3.29.1.0, on 2026-12-29:** A1, A4 and A11, with a small handwritten notebook that was uploaded over Wi-Fi, downloaded from Drive, restored and edited. See the [proof of concept](proof-of-concept.md). PDFs, EPUBs and other models have not been tested.
 
 **Partly confirmed on 2026-12-29:** A2. A receiver installed by hand in a personal Google account paired, saved, updated and moved a file with only the `drive.file` permission. A copied project has not been tested.
 

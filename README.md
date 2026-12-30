@@ -3,7 +3,7 @@
 Automatic, editable backups from your reMarkable tablet to your own cloud. Unofficial.
 
 > [!WARNING]
-> **In development. Do not install it yet.** There is no release and no automatic backup. So far, one notebook has been [exported and restored](docs/proof-of-concept.md) on a Paper Pro.
+> **In development. Do not install it yet.** There is no release and no automatic backup. So far, one notebook has gone from a Paper Pro to Google Drive over Wi-Fi and [been restored](docs/proof-of-concept.md).
 
 ## What it will do
 

@@ -2,7 +2,7 @@
 
 This test answers one question: can an archive built from the tablet's files be restored as an editable notebook?
 
-It copies one program to the tablet, runs it by hand and removes it. It installs no service and sends nothing to the internet.
+It copies one program to the tablet, runs it by hand and removes it. It installs no service. Steps 1 to 5 send nothing to the internet; step 6 uploads to your own Drive.
 
 ## Before you start
 
@@ -60,8 +60,47 @@ The test passes if:
 - [ ] A stroke in the restored notebook can be erased
 - [ ] Erasing it does not change the original
 
+## 6. Upload over Wi-Fi
+
+This part sends the notebook from the tablet to your Google Drive. Install the [receiver](../receiver/README.md) first.
+
+1. Check that the tablet is connected to Wi-Fi.
+2. Build and copy the program again, as in steps 1 and 2.
+3. In Apps Script, run `setup`. It allows one tablet to connect during the next 30 minutes.
+4. Connect the tablet and paste the web app URL when asked:
+
+   ```sh
+   ssh -t root@10.11.99.1 /home/root/inktocloud connect
+   ```
+
+5. Upload the notebook:
+
+   ```sh
+   ssh root@10.11.99.1 '/home/root/inktocloud run --only "Backup test"'
+   ```
+
+The test passes if:
+
+- [ ] The notebook appears in Drive, under `InkToCloud/Editable`, in the same folder as on the tablet
+- [ ] After adding a stroke and running the command again, there is still one file
+- [ ] The file downloaded from Drive restores as in step 5
+
+To undo everything, run `disconnectTablet` in Apps Script and remove the program and its files:
+
+```sh
+ssh root@10.11.99.1 'rm -r /home/root/inktocloud /home/root/.config/inktocloud /home/root/.local/share/inktocloud'
+```
+
 ## Results
+
+Export and restore:
 
 | Date | Model | System | Restored | Editable | Peak memory |
 |---|---|---|---|---|---|
 | 2026-12-29 | Paper Pro | 3.29.1.0 | Yes | Yes | 4.6 MB (one page) |
+
+Upload over Wi-Fi:
+
+| Date | Model | System | Uploaded | Restored from Drive | Time | Peak memory |
+|---|---|---|---|---|---|---|
+| 2026-12-29 | Paper Pro | 3.29.1.0 | Yes | Yes, and editable | 3.2 s | 13.1 MB (9.5 KB notebook) |
