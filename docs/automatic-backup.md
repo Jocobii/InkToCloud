@@ -3,7 +3,7 @@
 This trial backs up the whole library and then repeats every 15 minutes while the tablet is awake. It lasts **until the tablet restarts**. Nothing is installed permanently.
 
 > [!WARNING]
-> In development. This trial has not been completed on any tablet yet. See [what has been tested](testing.md).
+> In development. Steps 1 and 2 have started on one Paper Pro with system version 3.29.1.0. The battery comparison is not finished. See [what has been tested](testing.md).
 
 ## Before you start
 

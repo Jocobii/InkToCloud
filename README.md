@@ -3,7 +3,7 @@
 Automatic, editable backups from your reMarkable tablet to your own cloud. Unofficial.
 
 > [!WARNING]
-> **In development. Do not install it yet.** There is no release. Every test on real hardware was made on **one Paper Pro with system version 3.29.1.0**, with a small notebook. Automatic backup is written but has not run on a tablet yet. See [what has been tested](docs/testing.md).
+> **In development. Do not install it yet.** There is no release. Every test on real hardware was made on **one Paper Pro with system version 3.29.1.0**, where a small notebook was restored and a library of 15 documents was uploaded. A trial of automatic backup has just started. See [what has been tested](docs/testing.md).
 
 ## What it will do
 

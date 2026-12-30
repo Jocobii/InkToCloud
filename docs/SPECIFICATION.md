@@ -4,7 +4,7 @@
 
 | | |
 |---|---|
-| Status | Draft; M0 passed, M1 written but not yet tested on a tablet |
+| Status | Draft; M0 passed, M1 trial in progress on a Paper Pro |
 | Version | 0.4.0 |
 | Last updated | 2026-12-29 |
 | License | MIT (proposed) |
@@ -618,6 +618,8 @@ Only the assumptions listed under the table have been tested. The rest are still
 | A11 | Uploading an archive creates a new document, even if the original is still on the tablet | M0 |
 
 **Confirmed on a Paper Pro with system 3.29.1.0, on 2026-12-29:** A1, A4 and A11, with a small handwritten notebook that was uploaded over Wi-Fi, downloaded from Drive, restored and edited. See the [proof of concept](proof-of-concept.md). PDFs, EPUBs and other models have not been tested.
+
+**Partly confirmed on 2026-12-29:** A5, because the system applied the memory limit and the read-only protection, but the processor limit was not measured; and A6, because the program read the battery, charger and network while charging. Both on the same Paper Pro.
 
 **Partly confirmed on 2026-12-29:** A2. A receiver installed by hand in a personal Google account paired, saved, updated and moved a file with only the `drive.file` permission. A copied project has not been tested.
 
