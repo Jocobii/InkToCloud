@@ -36,7 +36,6 @@ The official Google Drive integration exports a PDF, one document at a time. A P
 
 - F7, choosing folders
 - The permanent timer and the Vellum package
-- Refusing untested models and system versions
 
 ### Non-goals
 
@@ -155,7 +154,7 @@ One code base serves every model. Only the build, the system paths and the insta
 | reMarkable 1 | ARMv7 | Available without developer mode | Planned; least memory, tested last |
 
 - A model is **supported** only after someone runs the full device tests on it and records the model and system version.
-- The installer must refuse models and system versions that are not yet supported. A tester may override this explicitly for a manual run, but not to install the timer.
+- The installer must say where InkToCloud was tested. On any other model or system version it must show a warning and continue only if the owner types `yes`. It must not turn on automatic backups there, and must refuse a processor that the program was not built for.
 - Model differences live in `internal/device`. Backup rules must not ask which model is running.
 - Features are detected, not assumed. If the system cannot enforce the memory limit or the read-only sandbox, the timer must not be installed.
 - A backup is guaranteed to restore only on the model it came from. Moving notebooks between models with different screen sizes needs its own tests.

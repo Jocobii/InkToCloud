@@ -8,7 +8,7 @@
 
 Before the first public release:
 
-- [ ] Refuse to run on models and system versions that have not been tested
+- [x] Warn on models and system versions that have not been tested, and ask for a `yes`
 - [ ] Build and publish the program from a tag, with checksums
 - [ ] Share a Google project that people can copy instead of pasting code
 - [ ] Follow the setup guides from zero, on another Google account

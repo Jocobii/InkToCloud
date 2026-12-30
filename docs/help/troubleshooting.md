@@ -27,7 +27,7 @@ Find the message you see.
 
 | What you see | What to do |
 |---|---|
-| `this tablet is not connected` | Follow [Connect it to your Drive](../setup/3-tablet.md#connect-it-to-your-drive) |
+| `this tablet is not connected` | Follow [Install it](../setup/3-tablet.md#install-it) |
 | `destination is unavailable` | Check the Wi-Fi. What is missing will be sent next time |
 | `Left for later` | Nothing is wrong. The notebook was being edited, or it is large and waits for the charger |
 | `Too large to back up` | The document is over 35 MB. InkToCloud cannot save it yet, so keep a copy yourself |

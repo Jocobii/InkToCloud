@@ -14,12 +14,13 @@ ssh root@10.11.99.1 '/home/root/inktocloud unschedule'
 
 ## Remove it from the tablet
 
+Connect the tablet with the USB cable. In Terminal, go to the InkToCloud folder as you did to install it, and run:
+
 ```sh
-ssh root@10.11.99.1 '/home/root/inktocloud disconnect'
-ssh root@10.11.99.1 'rm -r /home/root/inktocloud /home/root/.config/inktocloud /home/root/.local/share/inktocloud'
+./scripts/uninstall.sh
 ```
 
-The first line turns off automatic backups and forgets the connection. The second deletes the program and its own files. It does not touch your notebooks.
+It turns off automatic backups, forgets the connection and deletes the program and its own files, one by one. It does not touch your notebooks.
 
 ## Remove it from Google
 

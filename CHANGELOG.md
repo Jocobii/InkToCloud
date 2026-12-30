@@ -13,6 +13,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com), and versions 
 - Record battery, memory and processor use for comparison
 - Export one document to a file
 - Keep one replaced version of each document per day, so that a damaged notebook or a stolen key cannot erase the good ones
+- Scripts that install, update and remove InkToCloud with one password. They say where InkToCloud was tested and need a `yes`, with a warning on any other tablet
 
 ### Changed
 

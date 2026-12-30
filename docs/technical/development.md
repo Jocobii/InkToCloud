@@ -9,8 +9,21 @@ You need Go 1.27 or later, and Node.js 22 or later for the receiver.
 ```sh
 go test ./...
 (cd receiver && npm test)
+./scripts/test.sh
 CGO_ENABLED=0 GOOS=linux GOARCH=arm64 go build -trimpath -ldflags="-s -w" -o dist/inktocloud ./cmd/inktocloud
 ```
+
+To test, build and install your changes on a connected tablet, run `./scripts/update-tablet.sh`. It does not update the receiver: paste changed files from `receiver/src` into Apps Script and deploy a new version.
+
+| Script | Purpose |
+|---|---|
+| `scripts/install.sh` | Installs or updates a program that is already built. Releases will include it |
+| `scripts/update-tablet.sh` | Tests and builds this folder, and then runs `install.sh` |
+| `scripts/uninstall.sh` | Removes InkToCloud from the tablet |
+| `scripts/tablet.sh` | What the others share. Not run directly |
+| `scripts/test.sh` | Tests the scripts without a tablet |
+
+Tested models and system versions are listed at the top of `scripts/install.sh`. On others, it shows a warning, needs a `yes` every time, and does not turn on automatic backups.
 
 For the reMarkable 1 and 2, use `GOARCH=arm GOARM=7`. Neither has been tested.
 

@@ -2,19 +2,19 @@
 
 [Home](../../README.md) · [1. Before you start](1-before-you-start.md) · [2. Google Drive](2-google-drive.md) · [3. Tablet](3-tablet.md) · **4. First backup**
 
-You will save everything once, check that you can get it back, and then let the tablet do it by itself.
+The installer already made the first backup. You will look at it, check that you can get it back, and then let the tablet do it by itself.
 
-## Save everything once
+## Look at your backup
 
-> [!NOTE]
-> This sends **all** your notebooks, PDFs and ebooks to your Drive, except what is in the trash. You cannot choose folders yet.
+Open **InkToCloud > Editable** in your Drive. You should find the same folders as on your tablet.
 
-1. Connect the tablet to its charger or to your computer, and check that it has Wi-Fi.
-2. Run:
+The files end in `.rmdoc`. Drive may show them as ZIP files and cannot open them. That is normal.
 
-   ```sh
-   ssh root@10.11.99.1 '/home/root/inktocloud run'
-   ```
+To make a backup by hand at any time, check that the tablet has Wi-Fi and run:
+
+```sh
+ssh root@10.11.99.1 '/home/root/inktocloud run'
+```
 
 **You should see** something like this:
 
@@ -23,15 +23,13 @@ Finished in 69.5 s
 Uploaded: 15 (8.1 MB)
 ```
 
-Open **InkToCloud > Editable** in your Drive. You should find the same folders as on your tablet.
-
-The files end in `.rmdoc`. Drive may show them as ZIP files and cannot open them. That is normal.
-
 ## Check that you can get a notebook back
 
 A backup is only useful if it can be restored. Follow [Get a notebook back](../help/restore.md) with one notebook now, before you need it.
 
 ## Turn on automatic backups
+
+If you did not turn them on during the installation, or after a restart, run:
 
 ```sh
 ssh root@10.11.99.1 '/home/root/inktocloud schedule --until-restart'

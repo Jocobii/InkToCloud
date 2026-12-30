@@ -97,7 +97,7 @@ The test passes if:
 To undo everything, run `disconnectTablet` in Apps Script and remove the program and its files:
 
 ```sh
-ssh root@10.11.99.1 'rm -r /home/root/inktocloud /home/root/.config/inktocloud /home/root/.local/share/inktocloud'
+./scripts/uninstall.sh
 ```
 
 ### Results

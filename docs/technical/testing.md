@@ -31,6 +31,7 @@ These parts pass automated tests on a computer. They have **not** run on a table
 - Detecting an incomplete file in Drive
 - Connecting with the code that `setup` shows
 - Trying failed documents last, and refused ones only once
+- The installation scripts, also over a real SSH connection to a computer
 - The stricter protections for automatic runs, added on 2026-12-30
 - Keeping one replaced version a day in Drive. This also needs a test in a real Google account
 - Repeated automatic runs over several hours or days
