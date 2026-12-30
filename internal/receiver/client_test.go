@@ -1,6 +1,7 @@
 package receiver
 
 import (
+	"context"
 	"encoding/base64"
 	"encoding/json"
 	"errors"
@@ -123,8 +124,8 @@ func TestClientPutErrors(t *testing.T) {
 	t.Run("too large", func(t *testing.T) {
 		client := NewClient("http://127.0.0.1:0", "key", http.DefaultClient)
 		err := client.Put(t.Context(), emotions, backup.Archive{Size: maxArchiveBytes + 1})
-		if !errors.Is(err, ErrTooLarge) {
-			t.Errorf("Put() error = %v, want %v", err, ErrTooLarge)
+		if !errors.Is(err, backup.ErrTooLarge) {
+			t.Errorf("Put() error = %v, want %v", err, backup.ErrTooLarge)
 		}
 	})
 
@@ -165,6 +166,49 @@ func TestClientPair(t *testing.T) {
 	}
 	if got.Action != "pair" || got.Key != "key" {
 		t.Errorf("request = %q with key %q", got.Action, got.Key)
+	}
+}
+
+func TestClientMoveAndRetire(t *testing.T) {
+	client, got := startServer(t, func(request) string { return `{"ok":true,"receipt":{}}` })
+	orders := map[string]func(context.Context, backup.Document) error{
+		"move":   client.Move,
+		"retire": client.Retire,
+	}
+	for action, order := range orders {
+		if err := order(t.Context(), emotions); err != nil {
+			t.Fatalf("%s: error = %v", action, err)
+		}
+		if got.Action != action || got.Document.ID != emotions.ID || got.Archive != nil {
+			t.Errorf("request = %+v, want %s without an archive", got, action)
+		}
+	}
+}
+
+func TestErrorIs(t *testing.T) {
+	tests := []struct {
+		code string
+		want error
+	}{
+		{"unauthorized", backup.ErrUnavailable},
+		{"unsupported_version", backup.ErrUnavailable},
+		{"unknown_document", backup.ErrUnknownDocument},
+		{"too_large", backup.ErrTooLarge},
+	}
+	for _, tt := range tests {
+		if err := error(&Error{Code: tt.code}); !errors.Is(err, tt.want) {
+			t.Errorf("%s is not %v", tt.code, tt.want)
+		}
+	}
+	if errors.Is(&Error{Code: "busy"}, backup.ErrUnavailable) {
+		t.Error("a busy receiver stops the whole run")
+	}
+}
+
+func TestClientReportsLostConnection(t *testing.T) {
+	client := NewClient("http://127.0.0.1:1", "key", http.DefaultClient)
+	if err := client.Move(t.Context(), emotions); !errors.Is(err, backup.ErrUnavailable) {
+		t.Errorf("Move() error = %v, want %v", err, backup.ErrUnavailable)
 	}
 }
 

@@ -1,6 +1,6 @@
 // Command inktocloud backs up reMarkable documents.
 //
-// It is in development and has no automatic backup yet.
+// It is in development. docs/SPECIFICATION.md describes the design.
 package main
 
 import (
@@ -16,23 +16,32 @@ import (
 
 // Exit codes. docs/SPECIFICATION.md describes them.
 const (
-	exitOK     = 0
-	exitFailed = 1
-	exitUsage  = 2
+	exitOK         = 0
+	exitFailed     = 1
+	exitUsage      = 2
+	exitConditions = 3
 )
 
 const usage = `InkToCloud backs up reMarkable documents. In development: do not rely on it.
 
 Usage:
-  inktocloud connect
-  inktocloud run --only "Document"
-  inktocloud export --name "Document" > document.rmdoc
+  inktocloud <command> [options]
 
 Commands:
-  connect   Connect this tablet to the receiver in your Google account
-  run       Back up one document to your Drive
-  export    Write one document to standard output as an .rmdoc archive
+  connect                     Connect this tablet to the receiver in your Google account
+  run                         Back up everything that changed
+  run --only "Document"       Back up one document
+  run --confirm-missing       Also set aside the backups of many deleted documents
+  schedule --until-restart    Back up automatically until the tablet restarts
+  unschedule                  Stop automatic backups
+  status                      Show the last backup and whether automatic backups are on
+  disconnect                  Stop automatic backups and forget the receiver
+  export --name "Document"    Write one document to standard output as an .rmdoc archive
+  measurements                Compare battery use with and without backups
 `
+
+// errConditions means that this is not a good moment for an automatic backup.
+var errConditions = errors.New("backup skipped")
 
 // errUsage marks mistakes in how the command was called.
 var errUsage = errors.New("invalid use")
@@ -59,6 +68,9 @@ func run(ctx context.Context, args []string, c console) int {
 	case errors.Is(err, errUsage):
 		fmt.Fprintf(c.err, "Error: %v\n\n%s", err, usage)
 		return exitUsage
+	case errors.Is(err, errConditions):
+		fmt.Fprintln(c.err, err)
+		return exitConditions
 	default:
 		fmt.Fprintf(c.err, "Error: %v\n", err)
 		return exitFailed
@@ -69,19 +81,28 @@ func dispatch(ctx context.Context, args []string, c console) error {
 	if len(args) == 0 {
 		return fmt.Errorf("%w: missing command", errUsage)
 	}
-	switch command, rest := args[0], args[1:]; command {
-	case "connect":
-		return connect(ctx, rest, c)
-	case "run":
-		return backUp(ctx, rest, c)
-	case "export":
-		return export(ctx, rest, c)
-	case "help", "-h", "--help":
+	commands := map[string]func(context.Context, []string, console) error{
+		"check":        check,
+		"connect":      connect,
+		"disconnect":   disconnect,
+		"export":       export,
+		"measure":      takeMeasurement,
+		"measurements": showMeasurements,
+		"run":          backUp,
+		"schedule":     startSchedule,
+		"status":       status,
+		"unschedule":   stopSchedule,
+	}
+	name := args[0]
+	if name == "help" || name == "-h" || name == "--help" {
 		_, err := io.WriteString(c.out, usage)
 		return err
-	default:
-		return fmt.Errorf("%w: unknown command %q", errUsage, command)
 	}
+	command, found := commands[name]
+	if !found {
+		return fmt.Errorf("%w: unknown command %q", errUsage, name)
+	}
+	return command(ctx, args[1:], c)
 }
 
 // parseFlags parses args and marks mistakes as errUsage.

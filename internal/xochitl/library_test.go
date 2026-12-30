@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 	"testing/fstest"
+	"time"
 
 	"github.com/Jocobii/InkToCloud/internal/backup"
 )
@@ -25,6 +26,63 @@ func document(name, parent string) *fstest.MapFile {
 func metadata(name, kind, parent string) *fstest.MapFile {
 	return &fstest.MapFile{Data: []byte(
 		`{"visibleName":"` + name + `","type":"` + kind + `","parent":"` + parent + `"}`)}
+}
+
+// visible keeps what the owner sees and drops the version details.
+func visible(docs []backup.Document) []backup.Document {
+	var plain []backup.Document
+	for _, doc := range docs {
+		plain = append(plain, backup.Document{ID: doc.ID, Name: doc.Name, Path: doc.Path})
+	}
+	return plain
+}
+
+func TestLibraryListDescribesTheVersion(t *testing.T) {
+	list := func(files fstest.MapFS) backup.Document {
+		t.Helper()
+		got, err := newLibrary(files).List(t.Context())
+		if err != nil || len(got.Documents) != 1 {
+			t.Fatalf("List() = %+v, %v; want one document", got, err)
+		}
+		return got.Documents[0]
+	}
+	edited := time.Date(2026, 12, 29, 22, 0, 0, 0, time.UTC)
+	later := edited.Add(time.Hour)
+
+	files := notebook()
+	files["a/page1.rm"].ModTime = edited
+	before := list(files)
+	if !before.ModTime.Equal(edited) {
+		t.Errorf("ModTime = %v, want %v", before.ModTime, edited)
+	}
+	if want := totalLength(files); before.Size != want {
+		t.Errorf("Size = %d, want %d", before.Size, want)
+	}
+
+	files["a.metadata"].ModTime = later
+	files["a.thumbnails/1.png"] = &fstest.MapFile{Data: []byte("preview"), ModTime: later}
+	if got := list(files); got.Fingerprint != before.Fingerprint || !got.ModTime.Equal(edited) {
+		t.Error("opening a document counts as a change")
+	}
+
+	files["a/page1.rm"].ModTime = later
+	if got := list(files); got.Fingerprint == before.Fingerprint {
+		t.Error("editing a page does not count as a change")
+	}
+
+	files["a/page1.rm"].ModTime = edited
+	files["a/page3.rm"] = &fstest.MapFile{Data: []byte("new")}
+	if got := list(files); got.Fingerprint == before.Fingerprint {
+		t.Error("adding a page does not count as a change")
+	}
+}
+
+func totalLength(files fstest.MapFS) int64 {
+	var total int64
+	for _, f := range files {
+		total += int64(len(f.Data))
+	}
+	return total
 }
 
 func TestLibraryList(t *testing.T) {
@@ -101,8 +159,8 @@ func TestLibraryList(t *testing.T) {
 			if err != nil {
 				t.Fatalf("List() error = %v", err)
 			}
-			if !reflect.DeepEqual(got, tt.want) {
-				t.Errorf("List() = %+v, want %+v", got, tt.want)
+			if docs := visible(got.Documents); !reflect.DeepEqual(docs, tt.want) {
+				t.Errorf("List() = %+v, want %+v", docs, tt.want)
 			}
 		})
 	}
@@ -122,8 +180,11 @@ func TestLibraryListSkipsDamagedMetadata(t *testing.T) {
 	}
 
 	want := []backup.Document{{ID: "b", Name: "Healthy"}}
-	if !reflect.DeepEqual(got, want) {
-		t.Errorf("List() = %+v, want %+v", got, want)
+	if docs := visible(got.Documents); !reflect.DeepEqual(docs, want) {
+		t.Errorf("List() = %+v, want %+v", docs, want)
+	}
+	if want := []backup.DocumentID{id}; !reflect.DeepEqual(got.Unreadable, want) {
+		t.Errorf("Unreadable = %v, want %v", got.Unreadable, want)
 	}
 	if !strings.Contains(log.String(), "3f2a9c1e") {
 		t.Errorf("log does not identify the skipped item: %s", log.String())

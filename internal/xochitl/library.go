@@ -6,14 +6,13 @@
 package xochitl
 
 import (
-	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"io/fs"
 	"log/slog"
-	"path"
+	"maps"
 	"slices"
 	"strings"
 
@@ -56,61 +55,74 @@ type item struct {
 
 // List returns the documents that are not in the trash, sorted by ID.
 //
-// An item with unreadable metadata is logged and skipped, so one damaged file
+// An item that cannot be read is logged and reported apart, so one damaged file
 // does not prevent the rest from being backed up.
-func (l *Library) List(ctx context.Context) ([]backup.Document, error) {
-	items, err := l.readItems(ctx)
+func (l *Library) List(ctx context.Context) (backup.Listing, error) {
+	entries, err := l.entriesByID()
 	if err != nil {
-		return nil, err
+		return backup.Listing{}, fmt.Errorf("read notes folder: %w", err)
 	}
 
-	var docs []backup.Document
-	for id, it := range items {
-		if it.Type != typeDocument {
+	var listing backup.Listing
+	skip := func(id string, err error) {
+		l.logger.Warn("skipped unreadable item", "id", backup.DocumentID(id).Short(), "reason", reason(err))
+		listing.Unreadable = append(listing.Unreadable, backup.DocumentID(id))
+	}
+
+	items := make(map[string]item)
+	for _, id := range slices.Sorted(maps.Keys(entries)) {
+		if err := ctx.Err(); err != nil {
+			return backup.Listing{}, err
+		}
+		if !slices.Contains(entries[id], id+metadataExt) {
+			continue
+		}
+		it, err := l.readItem(id + metadataExt)
+		if err != nil {
+			skip(id, err)
+			continue
+		}
+		items[id] = it
+	}
+
+	for _, id := range slices.Sorted(maps.Keys(items)) {
+		if items[id].Type != typeDocument {
 			continue
 		}
 		folders, trashed := resolvePath(items, id)
 		if trashed {
 			continue
 		}
-		docs = append(docs, backup.Document{
-			ID:   backup.DocumentID(id),
-			Name: it.Name,
-			Path: folders,
+		files, err := l.snapshot(entries[id])
+		if err != nil {
+			skip(id, err)
+			continue
+		}
+		listing.Documents = append(listing.Documents, backup.Document{
+			ID:          backup.DocumentID(id),
+			Name:        items[id].Name,
+			Path:        folders,
+			Fingerprint: fingerprint(id, files),
+			ModTime:     lastChange(id, files),
+			Size:        totalSize(files),
 		})
 	}
-
-	slices.SortFunc(docs, func(a, b backup.Document) int {
-		return cmp.Compare(a.ID, b.ID)
-	})
-	return docs, nil
+	return listing, nil
 }
 
-func (l *Library) readItems(ctx context.Context) (map[string]item, error) {
+// entriesByID groups the top-level files and folders by the item they belong to.
+// Their names are "<id>" or "<id>.<extension>".
+func (l *Library) entriesByID() (map[string][]string, error) {
 	entries, err := fs.ReadDir(l.files, ".")
 	if err != nil {
-		return nil, fmt.Errorf("read notes folder: %w", err)
+		return nil, err
 	}
-
-	items := make(map[string]item)
+	groups := make(map[string][]string)
 	for _, entry := range entries {
-		if err := ctx.Err(); err != nil {
-			return nil, err
-		}
-		if entry.IsDir() || path.Ext(entry.Name()) != metadataExt {
-			continue
-		}
-
-		id := strings.TrimSuffix(entry.Name(), metadataExt)
-		it, err := l.readItem(entry.Name())
-		if err != nil {
-			l.logger.Warn("skipped item with unreadable metadata",
-				"id", shortID(id), "reason", reason(err))
-			continue
-		}
-		items[id] = it
+		id, _, _ := strings.Cut(entry.Name(), ".")
+		groups[id] = append(groups[id], entry.Name())
 	}
-	return items, nil
+	return groups, nil
 }
 
 func (l *Library) readItem(name string) (item, error) {
@@ -149,15 +161,6 @@ func resolvePath(items map[string]item, id string) (folders []string, trashed bo
 	}
 	slices.Reverse(folders)
 	return folders, false
-}
-
-// shortID returns enough of an ID to find a document without filling the log.
-func shortID(id string) string {
-	const length = 8
-	if len(id) <= length {
-		return id
-	}
-	return id[:length]
 }
 
 // reason describes an error without quoting file content, which is private.

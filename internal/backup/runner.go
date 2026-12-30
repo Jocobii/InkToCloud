@@ -1,26 +1,48 @@
 package backup
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"os"
+	"slices"
+	"time"
 )
 
-// Source packages documents from the tablet.
+// maxFailuresInARow stops a run when the destination keeps failing.
+const maxFailuresInARow = 3
+
+// Source reads documents from the tablet.
 type Source interface {
+	// List returns every document that is not deleted.
+	List(ctx context.Context) (Listing, error)
+
 	// Package writes doc to w. After an error, what was written is not valid.
 	Package(ctx context.Context, doc Document, w io.Writer) error
 }
 
-// Destination stores packaged documents.
+// Destination stores packaged documents. Its methods return nil only when the
+// destination confirmed the change.
 type Destination interface {
-	// Put creates or replaces the backup of doc. It returns nil only when the
-	// destination confirmed that it saved the whole archive.
+	// Put creates or replaces the backup of doc.
 	Put(ctx context.Context, doc Document, archive Archive) error
+
+	// Move applies the name and folder of doc to its backup.
+	Move(ctx context.Context, doc Document) error
+
+	// Retire sets aside the backup of a document that left the tablet.
+	Retire(ctx context.Context, doc Document) error
+}
+
+// StateStore remembers what the destination confirmed.
+type StateStore interface {
+	Load() (State, error)
+	Save(state State) error
 }
 
 // Archive is a packaged document that is ready to be stored.
@@ -30,26 +52,176 @@ type Archive struct {
 	SHA256  string // Lowercase hexadecimal.
 }
 
-// Runner backs up documents from a Source to a Destination.
+// Options adjust one run.
+type Options struct {
+	// Only limits the run to one document. Nothing is retired.
+	Only DocumentID
+
+	// QuietTime postpones documents that changed more recently than this, since
+	// the owner may still be writing.
+	QuietTime time.Duration
+
+	// MaxSize postpones larger documents. Zero means no limit.
+	MaxSize int64
+
+	// TimeLimit postpones the documents that are left once a run has taken this
+	// long. Zero means no limit.
+	TimeLimit time.Duration
+
+	// RetireAll retires missing documents even if many disappeared at once.
+	RetireAll bool
+}
+
+// Runner backs up the documents of a Source to a Destination.
 type Runner struct {
 	source      Source
 	destination Destination
+	store       StateStore
 	tempDir     string
+	logger      *slog.Logger
+	now         func() time.Time
 }
 
 // NewRunner returns a Runner that keeps unfinished archives in tempDir.
-func NewRunner(source Source, destination Destination, tempDir string) *Runner {
-	return &Runner{source: source, destination: destination, tempDir: tempDir}
+func NewRunner(source Source, destination Destination, store StateStore, tempDir string, logger *slog.Logger) *Runner {
+	return &Runner{
+		source:      source,
+		destination: destination,
+		store:       store,
+		tempDir:     tempDir,
+		logger:      logger,
+		now:         time.Now,
+	}
 }
 
-// BackUp packages doc and stores it. It returns the size of the archive.
+// Run backs up what changed since the last run. The report is valid even when
+// Run returns an error, which means the run could not be completed.
+//
+// A problem with one document is counted and logged, and does not stop the
+// others. Progress is saved after every document, so an interrupted run
+// continues where it was.
+func (r *Runner) Run(ctx context.Context, options Options) (Report, error) {
+	listing, err := r.source.List(ctx)
+	if err != nil {
+		return Report{}, err
+	}
+	state, err := r.store.Load()
+	if err != nil {
+		return Report{}, err
+	}
+
+	run := &run{Runner: r, options: options, state: state, started: r.now()}
+	runErr := run.backUpAll(ctx, listing.Documents)
+	if runErr == nil && options.Only == "" {
+		runErr = run.retireMissing(ctx, listing)
+	}
+
+	run.state.LastRun = LastRun{Finished: r.now(), Report: run.report}
+	if runErr != nil || run.report.Failed > 0 {
+		run.state.LastRun.Failures = state.LastRun.Failures + 1
+	}
+	return run.report, errors.Join(runErr, r.store.Save(run.state))
+}
+
+// run is the progress of a single run.
+type run struct {
+	*Runner
+	options  Options
+	state    State
+	report   Report
+	started  time.Time
+	failures int // In a row.
+}
+
+func (r *run) backUpAll(ctx context.Context, docs []Document) error {
+	// The latest work comes first, in case the run is cut short.
+	docs = slices.Clone(docs)
+	slices.SortStableFunc(docs, func(a, b Document) int {
+		return b.ModTime.Compare(a.ModTime)
+	})
+	for _, doc := range docs {
+		if r.options.Only != "" && doc.ID != r.options.Only {
+			continue
+		}
+		if r.options.TimeLimit > 0 && r.now().Sub(r.started) >= r.options.TimeLimit {
+			r.report.Postponed++
+			continue
+		}
+		if err := r.finish(ctx, doc.ID, r.backUp(ctx, doc)); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// finish counts the result of one document. It returns an error only if the run
+// must stop.
+func (r *run) finish(ctx context.Context, id DocumentID, err error) error {
+	switch {
+	case err == nil:
+		r.failures = 0
+		return nil
+	case ctx.Err() != nil:
+		return ctx.Err()
+	case errors.Is(err, ErrUnavailable):
+		return err
+	case errors.Is(err, ErrChanged):
+		r.report.Postponed++
+		return nil
+	}
+
+	r.report.Failed++
+	r.failures++
+	r.logger.Error("document not backed up", "id", id.Short(), "error", err)
+	if r.failures >= maxFailuresInARow {
+		return fmt.Errorf("stopped after %d failures in a row", r.failures)
+	}
+	return nil
+}
+
+// backUp brings the backup of doc up to date.
+func (r *run) backUp(ctx context.Context, doc Document) error {
+	record, known := r.state.Documents[doc.ID]
+	sameContent := known && record.Fingerprint == doc.Fingerprint
+
+	switch {
+	case sameContent && record.TooLarge:
+		r.report.TooLarge++
+		return nil
+	case sameContent && record.matches(doc):
+		r.report.Unchanged++
+		return nil
+	case sameContent:
+		return r.move(ctx, doc, record)
+	case r.now().Sub(doc.ModTime) < r.options.QuietTime,
+		r.options.MaxSize > 0 && doc.Size > r.options.MaxSize:
+		r.report.Postponed++
+		return nil
+	}
+	return r.upload(ctx, doc, record)
+}
+
+func (r *run) move(ctx context.Context, doc Document, record Record) error {
+	err := r.destination.Move(ctx, doc)
+	if errors.Is(err, ErrUnknownDocument) {
+		// The owner removed the backup. Create it again.
+		return r.upload(ctx, doc, Record{})
+	}
+	if err != nil {
+		return fmt.Errorf("move backup: %w", err)
+	}
+	r.report.Moved++
+	return r.remember(doc, record.SHA256)
+}
+
+// upload packages doc and stores it, unless the content is the same as before.
 //
 // The archive goes to a temporary file first. An incomplete or outdated copy is
 // therefore never sent, and large documents do not fill the memory.
-func (r *Runner) BackUp(ctx context.Context, doc Document) (size int64, err error) {
+func (r *run) upload(ctx context.Context, doc Document, record Record) (err error) {
 	file, err := os.CreateTemp(r.tempDir, "archive-*")
 	if err != nil {
-		return 0, fmt.Errorf("create temporary file: %w", err)
+		return fmt.Errorf("create temporary file: %w", err)
 	}
 	defer func() {
 		err = errors.Join(err, file.Close(), os.Remove(file.Name()))
@@ -57,24 +229,104 @@ func (r *Runner) BackUp(ctx context.Context, doc Document) (size int64, err erro
 
 	digest := sha256.New()
 	if err := r.source.Package(ctx, doc, io.MultiWriter(file, digest)); err != nil {
-		return 0, err
+		return err
 	}
-	size, err = file.Seek(0, io.SeekCurrent)
+	size, err := file.Seek(0, io.SeekCurrent)
 	if err != nil {
-		return 0, fmt.Errorf("measure archive: %w", err)
+		return fmt.Errorf("measure archive: %w", err)
 	}
-	if _, err := file.Seek(0, io.SeekStart); err != nil {
-		return 0, fmt.Errorf("rewind archive: %w", err)
+	hash := hex.EncodeToString(digest.Sum(nil))
+	if hash == record.SHA256 && record.matches(doc) {
+		r.report.Unchanged++
+		return r.remember(doc, hash)
 	}
 
 	err = r.destination.Put(ctx, doc, Archive{
-		// Hides Close, which belongs to this function.
 		Content: io.NewSectionReader(file, 0, size),
 		Size:    size,
-		SHA256:  hex.EncodeToString(digest.Sum(nil)),
+		SHA256:  hash,
 	})
-	if err != nil {
-		return 0, fmt.Errorf("store document: %w", err)
+	if errors.Is(err, ErrTooLarge) {
+		r.report.TooLarge++
+		r.logger.Warn("document is too large to back up", "id", doc.ID.Short(), "bytes", size)
+		record := newRecord(doc, "")
+		record.TooLarge = true
+		return r.save(doc.ID, record)
 	}
-	return size, nil
+	if err != nil {
+		return fmt.Errorf("store document: %w", err)
+	}
+	r.report.Uploaded++
+	r.report.Bytes += size
+	return r.remember(doc, hash)
+}
+
+// retireMissing sets aside the backups of documents that left the tablet.
+func (r *run) retireMissing(ctx context.Context, listing Listing) error {
+	present := make(map[DocumentID]bool)
+	for _, doc := range listing.Documents {
+		present[doc.ID] = true
+	}
+	for _, id := range listing.Unreadable {
+		present[id] = true
+	}
+	var missing []DocumentID
+	active := 0
+	for id, record := range r.state.Documents {
+		if record.Retired {
+			continue
+		}
+		active++
+		if !present[id] {
+			missing = append(missing, id)
+		}
+	}
+	if !r.options.RetireAll && suspicious(len(missing), active) {
+		r.report.Missing = len(missing)
+		r.logger.Warn("many documents disappeared at once; their backups stay where they are", "count", len(missing))
+		return nil
+	}
+
+	slices.SortFunc(missing, cmp.Compare[DocumentID])
+	for _, id := range missing {
+		if err := r.finish(ctx, id, r.retire(ctx, id)); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// suspicious reports whether so many documents are gone that a fault is more
+// likely than the owner deleting them.
+func suspicious(missing, active int) bool {
+	return missing > 10 || missing > 2 && missing*5 > active
+}
+
+func (r *run) retire(ctx context.Context, id DocumentID) error {
+	record := r.state.Documents[id]
+	err := r.destination.Retire(ctx, Document{ID: id, Name: record.Name, Path: record.Path})
+	if err != nil && !errors.Is(err, ErrUnknownDocument) {
+		return fmt.Errorf("retire backup: %w", err)
+	}
+	r.report.Retired++
+	record.Retired = true
+	return r.save(id, record)
+}
+
+func (r *run) remember(doc Document, hash string) error {
+	return r.save(doc.ID, newRecord(doc, hash))
+}
+
+func (r *run) save(id DocumentID, record Record) error {
+	r.state.Documents[id] = record
+	return r.store.Save(r.state)
+}
+
+func newRecord(doc Document, hash string) Record {
+	return Record{Name: doc.Name, Path: doc.Path, Fingerprint: doc.Fingerprint, SHA256: hash}
+}
+
+// matches reports whether the backup is in the right place with the right name.
+func (r Record) matches(doc Document) bool {
+	return !r.Retired && r.Name == doc.Name && slices.Equal(r.Path, doc.Path)
 }

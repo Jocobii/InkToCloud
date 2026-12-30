@@ -24,13 +24,13 @@ func openLibrary(dir string, c console) (*xochitl.Library, io.Closer, error) {
 
 // findByName returns the only document in library with the given name.
 func findByName(ctx context.Context, library *xochitl.Library, name string) (backup.Document, error) {
-	docs, err := library.List(ctx)
+	listing, err := library.List(ctx)
 	if err != nil {
 		return backup.Document{}, err
 	}
 
 	var matches []backup.Document
-	for _, doc := range docs {
+	for _, doc := range listing.Documents {
 		if doc.Name == name {
 			matches = append(matches, doc)
 		}

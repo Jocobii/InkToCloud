@@ -140,8 +140,8 @@ func TestLibraryPackageDetectsChanges(t *testing.T) {
 			w := &editingWriter{edit: func() { tt.edit(files) }}
 
 			err := newLibrary(files).Package(t.Context(), journal, w)
-			if !errors.Is(err, ErrChanged) {
-				t.Errorf("Package() error = %v, want %v", err, ErrChanged)
+			if !errors.Is(err, backup.ErrChanged) {
+				t.Errorf("Package() error = %v, want %v", err, backup.ErrChanged)
 			}
 		})
 	}

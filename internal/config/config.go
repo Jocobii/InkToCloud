@@ -6,7 +6,8 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
+
+	"github.com/Jocobii/InkToCloud/internal/atomicfile"
 )
 
 // DefaultPath is where the tablet keeps the configuration.
@@ -44,31 +45,13 @@ func Load(path string) (Config, error) {
 }
 
 // Save replaces the configuration at path. Only the owner can read it.
-//
-// The file is swapped in one step, so a power loss cannot leave it half written.
-func Save(path string, c Config) (err error) {
+func Save(path string, c Config) error {
 	data, err := json.MarshalIndent(c, "", "  ")
 	if err != nil {
 		return fmt.Errorf("save configuration: %w", err)
 	}
-	dir := filepath.Dir(path)
-	if err := os.MkdirAll(dir, 0o700); err != nil {
+	if err := atomicfile.Write(path, append(data, '\n')); err != nil {
 		return fmt.Errorf("save configuration: %w", err)
 	}
-	// CreateTemp makes files that only the owner can read.
-	temp, err := os.CreateTemp(dir, ".config-*")
-	if err != nil {
-		return fmt.Errorf("save configuration: %w", err)
-	}
-	defer func() {
-		if err != nil {
-			err = fmt.Errorf("save configuration: %w", errors.Join(err, os.Remove(temp.Name())))
-		}
-	}()
-
-	_, writeErr := temp.Write(append(data, '\n'))
-	if err := errors.Join(writeErr, temp.Sync(), temp.Close()); err != nil {
-		return err
-	}
-	return os.Rename(temp.Name(), path)
+	return nil
 }

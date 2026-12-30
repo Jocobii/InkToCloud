@@ -9,6 +9,7 @@ import (
 	"io"
 	"os"
 
+	"github.com/Jocobii/InkToCloud/internal/device"
 	"github.com/Jocobii/InkToCloud/internal/xochitl"
 )
 
@@ -46,7 +47,7 @@ func export(ctx context.Context, args []string, c console) (err error) {
 	}
 
 	fmt.Fprintf(c.err, "Exported %d bytes\nSHA-256: %x\n", counter.n, digest.Sum(nil))
-	printPeakMemory(c)
+	fmt.Fprintf(c.err, "Peak memory: %s\n", formatBytes(int64(device.PeakMemory())))
 	return nil
 }
 

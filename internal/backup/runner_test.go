@@ -3,100 +3,370 @@ package backup
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
+	"log/slog"
+	"maps"
 	"os"
+	"slices"
+	"strings"
 	"testing"
+	"time"
 )
 
-type fakeSource struct {
-	content string
-	err     error
+var (
+	now       = time.Date(2026, 12, 29, 23, 0, 0, 0, time.UTC)
+	errFailed = errors.New("failed")
+)
+
+// fakeTablet is a Source whose documents contain their own fingerprint.
+type fakeTablet struct {
+	listing Listing
+	errs    map[DocumentID]error
 }
 
-func (s fakeSource) Package(_ context.Context, _ Document, w io.Writer) error {
-	if _, err := io.WriteString(w, s.content); err != nil {
+func (f *fakeTablet) List(context.Context) (Listing, error) { return f.listing, nil }
+
+func (f *fakeTablet) Package(_ context.Context, doc Document, w io.Writer) error {
+	if _, err := io.WriteString(w, strings.TrimSuffix(doc.Fingerprint, " touched")); err != nil {
 		return err
 	}
-	return s.err
+	return f.errs[doc.ID]
 }
 
-type fakeDestination struct {
-	err     error
-	calls   int
-	doc     Document
-	content string
-	archive Archive
+// fakeCloud is a Destination that remembers what it stored.
+type fakeCloud struct {
+	files map[DocumentID]string
+	calls []string
+	errs  map[DocumentID]error
 }
 
-func (d *fakeDestination) Put(_ context.Context, doc Document, archive Archive) error {
-	d.calls++
+func (f *fakeCloud) do(action string, doc Document) error {
+	f.calls = append(f.calls, action+" "+string(doc.ID))
+	return f.errs[doc.ID]
+}
+
+func (f *fakeCloud) Put(_ context.Context, doc Document, archive Archive) error {
+	if err := f.do("put", doc); err != nil {
+		return err
+	}
 	content, err := io.ReadAll(archive.Content)
 	if err != nil {
 		return err
 	}
-	d.doc, d.content, d.archive = doc, string(content), archive
-	return d.err
+	if int64(len(content)) != archive.Size {
+		return fmt.Errorf("size is %d, content has %d bytes", archive.Size, len(content))
+	}
+	f.files[doc.ID] = place(doc) + "=" + string(content)
+	return nil
 }
 
-func checkEmpty(t *testing.T, dir string) {
-	t.Helper()
-	entries, err := os.ReadDir(dir)
-	if err != nil {
-		t.Fatal(err)
+func (f *fakeCloud) Move(_ context.Context, doc Document) error {
+	if err := f.do("move", doc); err != nil {
+		return err
+	}
+	old, found := f.files[doc.ID]
+	if !found {
+		return ErrUnknownDocument
+	}
+	_, content, _ := strings.Cut(old, "=")
+	f.files[doc.ID] = place(doc) + "=" + content
+	return nil
+}
+
+func (f *fakeCloud) Retire(_ context.Context, doc Document) error {
+	return f.do("retire", doc)
+}
+
+func place(doc Document) string {
+	return strings.Join(append(slices.Clone(doc.Path), doc.Name), "/")
+}
+
+type memoryStore struct{ state State }
+
+func (m *memoryStore) Load() (State, error) {
+	return State{Documents: maps.Clone(m.state.Documents), LastRun: m.state.LastRun}, nil
+}
+
+func (m *memoryStore) Save(state State) error {
+	m.state = State{Documents: maps.Clone(state.Documents), LastRun: state.LastRun}
+	return nil
+}
+
+type fixture struct {
+	*testing.T
+	tablet *fakeTablet
+	cloud  *fakeCloud
+	store  *memoryStore
+	runner *Runner
+	dir    string
+}
+
+func newFixture(t *testing.T, docs ...Document) *fixture {
+	f := &fixture{
+		T:      t,
+		tablet: &fakeTablet{listing: Listing{Documents: docs}, errs: map[DocumentID]error{}},
+		cloud:  &fakeCloud{files: map[DocumentID]string{}, errs: map[DocumentID]error{}},
+		store:  &memoryStore{state: State{Documents: map[DocumentID]Record{}}},
+		dir:    t.TempDir(),
+	}
+	f.runner = NewRunner(f.tablet, f.cloud, f.store, f.dir, slog.New(slog.DiscardHandler))
+	f.runner.now = func() time.Time { return now }
+	return f
+}
+
+// run performs a run and returns its report and the calls to the cloud.
+func (f *fixture) run(options Options) (Report, []string, error) {
+	f.Helper()
+	f.cloud.calls = nil
+	report, err := f.runner.Run(f.Context(), options)
+
+	entries, readErr := os.ReadDir(f.dir)
+	if readErr != nil {
+		f.Fatal(readErr)
 	}
 	if len(entries) != 0 {
-		t.Errorf("%d temporary files were left behind", len(entries))
+		f.Errorf("%d temporary files were left behind", len(entries))
 	}
+	return report, f.cloud.calls, err
 }
 
-func TestRunnerBackUp(t *testing.T) {
-	dir := t.TempDir()
-	destination := &fakeDestination{}
-	runner := NewRunner(fakeSource{content: "ink"}, destination, dir)
-
-	size, err := runner.BackUp(t.Context(), Document{ID: "a", Name: "Journal"})
+// expect performs a run that must succeed with this report and these calls.
+func (f *fixture) expect(options Options, want Report, calls ...string) {
+	f.Helper()
+	got, gotCalls, err := f.run(options)
 	if err != nil {
-		t.Fatalf("BackUp() error = %v", err)
+		f.Fatalf("Run() error = %v", err)
 	}
-
-	const inkSHA256 = "b728b7e775f708faf513b988271e39176d3efb8efcb6523124e0592d7c7b4165"
-	if size != 3 || destination.archive.Size != 3 {
-		t.Errorf("size = %d, sent size = %d, want 3", size, destination.archive.Size)
+	if got != want {
+		f.Errorf("report = %+v, want %+v", got, want)
 	}
-	if destination.content != "ink" || destination.doc.ID != "a" {
-		t.Errorf("sent %q for document %q", destination.content, destination.doc.ID)
+	if !slices.Equal(gotCalls, calls) {
+		f.Errorf("calls = %q, want %q", gotCalls, calls)
 	}
-	if destination.archive.SHA256 != inkSHA256 {
-		t.Errorf("SHA256 = %s, want %s", destination.archive.SHA256, inkSHA256)
-	}
-	checkEmpty(t, dir)
 }
 
-func TestRunnerBackUpErrors(t *testing.T) {
-	errFailed := errors.New("failed")
-	tests := []struct {
-		name        string
-		source      fakeSource
-		destination *fakeDestination
-		wantCalls   int
-	}{
-		{"packaging fails", fakeSource{content: "half", err: errFailed}, &fakeDestination{}, 0},
-		{"storing fails", fakeSource{content: "ink"}, &fakeDestination{err: errFailed}, 1},
+func doc(id, fingerprint string) Document {
+	return Document{
+		ID: DocumentID(id), Name: "Doc " + id, Fingerprint: fingerprint,
+		ModTime: now.Add(-time.Hour), Size: int64(len(fingerprint)),
+	}
+}
+
+func many(n int) []Document {
+	var docs []Document
+	for i := range n {
+		docs = append(docs, doc(fmt.Sprintf("d%02d", i), "ink"))
+	}
+	return docs
+}
+
+func TestRunUploadsOnlyWhatChanged(t *testing.T) {
+	f := newFixture(t, doc("a", "one"), doc("b", "two"))
+	f.expect(Options{}, Report{Uploaded: 2, Bytes: 6}, "put a", "put b")
+
+	f.expect(Options{}, Report{Unchanged: 2})
+
+	f.tablet.listing.Documents[1].Fingerprint = "two, edited"
+	f.expect(Options{}, Report{Uploaded: 1, Unchanged: 1, Bytes: 11}, "put b")
+	if got := f.cloud.files["b"]; got != "Doc b=two, edited" {
+		t.Errorf("cloud has %q", got)
+	}
+}
+
+func TestRunSkipsUploadWhenContentIsTheSame(t *testing.T) {
+	f := newFixture(t, doc("a", "one"))
+	f.expect(Options{}, Report{Uploaded: 1, Bytes: 3}, "put a")
+
+	f.tablet.listing.Documents[0].Fingerprint = "one touched"
+	f.expect(Options{}, Report{Unchanged: 1})
+	if got := f.store.state.Documents["a"].Fingerprint; got != "one touched" {
+		t.Errorf("saved fingerprint = %q; the document would be packaged every time", got)
+	}
+}
+
+func TestRunMovesWithoutUploading(t *testing.T) {
+	f := newFixture(t, doc("a", "one"))
+	f.expect(Options{}, Report{Uploaded: 1, Bytes: 3}, "put a")
+
+	f.tablet.listing.Documents[0].Name = "Renamed"
+	f.tablet.listing.Documents[0].Path = []string{"Work"}
+	f.expect(Options{}, Report{Moved: 1}, "move a")
+	if got := f.cloud.files["a"]; got != "Work/Renamed=one" {
+		t.Errorf("cloud has %q", got)
+	}
+	f.expect(Options{}, Report{Unchanged: 1})
+}
+
+func TestRunUploadsAgainIfTheBackupIsGone(t *testing.T) {
+	f := newFixture(t, doc("a", "one"))
+	f.expect(Options{}, Report{Uploaded: 1, Bytes: 3}, "put a")
+	delete(f.cloud.files, "a")
+
+	f.tablet.listing.Documents[0].Name = "Renamed"
+	f.expect(Options{}, Report{Uploaded: 1, Bytes: 3}, "move a", "put a")
+}
+
+func TestRunRetiresDeletedDocuments(t *testing.T) {
+	f := newFixture(t, doc("a", "one"), doc("b", "two"))
+	f.expect(Options{}, Report{Uploaded: 2, Bytes: 6}, "put a", "put b")
+	both := f.tablet.listing.Documents
+
+	f.tablet.listing.Documents = both[:1]
+	f.expect(Options{}, Report{Unchanged: 1, Retired: 1}, "retire b")
+	f.expect(Options{}, Report{Unchanged: 1})
+
+	// Recovered from the trash.
+	f.tablet.listing.Documents = both
+	f.expect(Options{}, Report{Unchanged: 1, Moved: 1}, "move b")
+}
+
+func TestRunDoesNotRetireUnreadableDocuments(t *testing.T) {
+	f := newFixture(t, doc("a", "one"), doc("b", "two"))
+	f.expect(Options{}, Report{Uploaded: 2, Bytes: 6}, "put a", "put b")
+
+	f.tablet.listing = Listing{Documents: f.tablet.listing.Documents[:1], Unreadable: []DocumentID{"b"}}
+	f.expect(Options{}, Report{Unchanged: 1})
+}
+
+func TestRunAsksBeforeRetiringMany(t *testing.T) {
+	f := newFixture(t, many(12)...)
+	if _, _, err := f.run(Options{}); err != nil {
+		t.Fatal(err)
 	}
 
+	f.tablet.listing.Documents = nil
+	f.expect(Options{}, Report{Missing: 12})
+
+	report, _, err := f.run(Options{RetireAll: true})
+	if err != nil || report.Retired != 12 {
+		t.Errorf("report = %+v, error = %v, want 12 retired", report, err)
+	}
+}
+
+func TestSuspicious(t *testing.T) {
+	tests := []struct {
+		missing, active int
+		want            bool
+	}{
+		{0, 0, false}, {1, 1, false}, {2, 4, false}, {3, 4, true}, {3, 100, false}, {10, 1000, false}, {11, 1000, true},
+	}
 	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			dir := t.TempDir()
+		if got := suspicious(tt.missing, tt.active); got != tt.want {
+			t.Errorf("suspicious(%d, %d) = %t, want %t", tt.missing, tt.active, got, tt.want)
+		}
+	}
+}
 
-			_, err := NewRunner(tt.source, tt.destination, dir).BackUp(t.Context(), Document{ID: "a"})
+func TestRunPostpones(t *testing.T) {
+	recent, large := doc("recent", "one"), doc("large", "two")
+	recent.ModTime = now.Add(-time.Minute)
+	large.Size = 11 << 20
+	f := newFixture(t, recent, large, doc("ready", "three"))
 
-			if !errors.Is(err, errFailed) {
-				t.Errorf("BackUp() error = %v, want %v", err, errFailed)
-			}
-			if tt.destination.calls != tt.wantCalls {
-				t.Errorf("destination was called %d times, want %d", tt.destination.calls, tt.wantCalls)
-			}
-			checkEmpty(t, dir)
-		})
+	f.expect(Options{QuietTime: 2 * time.Minute, MaxSize: 10 << 20},
+		Report{Uploaded: 1, Postponed: 2, Bytes: 5}, "put ready")
+	f.expect(Options{}, Report{Uploaded: 2, Unchanged: 1, Bytes: 6}, "put recent", "put large")
+}
+
+func TestRunPostponesWhatDoesNotFitInTheTimeLimit(t *testing.T) {
+	f := newFixture(t, many(3)...)
+	clock := now
+	f.runner.now = func() time.Time {
+		clock = clock.Add(time.Minute)
+		return clock
+	}
+	report, _, err := f.run(Options{TimeLimit: 3 * time.Minute})
+	if err != nil {
+		t.Fatalf("Run() error = %v", err)
+	}
+	if report.Uploaded == 0 || report.Postponed == 0 || report.Uploaded+report.Postponed != 3 {
+		t.Errorf("report = %+v, want part uploaded and part postponed", report)
+	}
+}
+
+func TestRunPostponesDocumentsBeingEdited(t *testing.T) {
+	f := newFixture(t, doc("a", "one"))
+	f.tablet.errs["a"] = fmt.Errorf("package: %w", ErrChanged)
+	f.expect(Options{}, Report{Postponed: 1})
+}
+
+func TestRunStartsWithTheLatestWork(t *testing.T) {
+	older, newer := doc("older", "one"), doc("newer", "two")
+	newer.ModTime = older.ModTime.Add(time.Minute)
+	f := newFixture(t, older, newer)
+	f.expect(Options{}, Report{Uploaded: 2, Bytes: 6}, "put newer", "put older")
+}
+
+func TestRunOnlyOneDocument(t *testing.T) {
+	f := newFixture(t, doc("a", "one"), doc("b", "two"))
+	f.expect(Options{}, Report{Uploaded: 2, Bytes: 6}, "put a", "put b")
+
+	f.tablet.listing.Documents = []Document{doc("a", "edited")}
+	f.expect(Options{Only: "a"}, Report{Uploaded: 1, Bytes: 6}, "put a")
+}
+
+func TestRunContinuesAfterOneFailure(t *testing.T) {
+	f := newFixture(t, doc("a", "one"), doc("b", "two"))
+	f.cloud.errs["a"] = errFailed
+	f.expect(Options{}, Report{Uploaded: 1, Failed: 1, Bytes: 3}, "put a", "put b")
+	if got := f.store.state.LastRun.Failures; got != 1 {
+		t.Errorf("Failures = %d, want 1", got)
+	}
+
+	delete(f.cloud.errs, "a")
+	f.expect(Options{}, Report{Uploaded: 1, Unchanged: 1, Bytes: 3}, "put a")
+	if got := f.store.state.LastRun.Failures; got != 0 {
+		t.Errorf("Failures = %d after a good run, want 0", got)
+	}
+}
+
+func TestRunStopsWhenTheCloudIsUnavailable(t *testing.T) {
+	f := newFixture(t, doc("a", "one"), doc("b", "two"), doc("c", "three"))
+	f.cloud.errs["b"] = fmt.Errorf("connection lost: %w", ErrUnavailable)
+
+	report, calls, err := f.run(Options{})
+
+	if !errors.Is(err, ErrUnavailable) {
+		t.Errorf("Run() error = %v, want %v", err, ErrUnavailable)
+	}
+	if want := []string{"put a", "put b"}; !slices.Equal(calls, want) {
+		t.Errorf("calls = %q, want %q", calls, want)
+	}
+	if report.Uploaded != 1 || f.store.state.Documents["a"].SHA256 == "" {
+		t.Errorf("report = %+v; the finished document must be remembered", report)
+	}
+}
+
+func TestRunStopsAfterManyFailures(t *testing.T) {
+	f := newFixture(t, many(9)...)
+	for _, d := range f.tablet.listing.Documents {
+		f.cloud.errs[d.ID] = errFailed
+	}
+	report, _, err := f.run(Options{})
+	if err == nil || report.Failed != maxFailuresInARow {
+		t.Errorf("report = %+v, error = %v, want %d failures and an error", report, err, maxFailuresInARow)
+	}
+}
+
+func TestRunTriesLargeDocumentsOnce(t *testing.T) {
+	f := newFixture(t, doc("a", "one"))
+	f.cloud.errs["a"] = ErrTooLarge
+	f.expect(Options{}, Report{TooLarge: 1}, "put a")
+	f.expect(Options{}, Report{TooLarge: 1})
+
+	delete(f.cloud.errs, "a")
+	f.tablet.listing.Documents[0].Fingerprint = "smaller"
+	f.expect(Options{}, Report{Uploaded: 1, Bytes: 7}, "put a")
+}
+
+func TestRunCanceled(t *testing.T) {
+	f := newFixture(t, doc("a", "one"))
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	f.tablet.errs["a"] = context.Canceled
+
+	if _, err := f.runner.Run(ctx, Options{}); !errors.Is(err, context.Canceled) {
+		t.Errorf("Run() error = %v, want %v", err, context.Canceled)
 	}
 }

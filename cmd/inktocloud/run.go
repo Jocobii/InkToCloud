@@ -6,62 +6,139 @@ import (
 	"flag"
 	"fmt"
 	"io/fs"
+	"log/slog"
 	"os"
 	"time"
 
 	"github.com/Jocobii/InkToCloud/internal/backup"
 	"github.com/Jocobii/InkToCloud/internal/config"
+	"github.com/Jocobii/InkToCloud/internal/device"
 	"github.com/Jocobii/InkToCloud/internal/receiver"
-	"github.com/Jocobii/InkToCloud/internal/xochitl"
+	"github.com/Jocobii/InkToCloud/internal/store"
 )
 
-// defaultTempDir is on the tablet's storage. /tmp may be kept in memory.
-const defaultTempDir = "/home/root/.local/share/inktocloud/tmp"
+// minFreeSpace is left alone, so that a backup cannot fill the tablet.
+const minFreeSpace = 500 << 20
 
-// backUp sends the document called --only to the receiver.
-func backUp(ctx context.Context, args []string, c console) (err error) {
+// backUp sends to the receiver what changed since the last time.
+func backUp(ctx context.Context, args []string, c console) error {
 	flags := flag.NewFlagSet("run", flag.ContinueOnError)
-	only := flags.String("only", "", "exact name of the document to back up")
-	path := flags.String("config", config.DefaultPath, "configuration file")
-	source := flags.String("source", xochitl.DefaultDir, "folder with the notes app's documents")
-	tempDir := flags.String("temp", defaultTempDir, "folder for unfinished archives")
+	where := addPlaces(flags)
+	only := flags.String("only", "", "exact name of the only document to back up")
+	confirm := flags.Bool("confirm-missing", false, "set aside the backups of missing documents even if there are many")
+	auto := flags.Bool("auto", false, "check the conditions first; used by the schedule")
+	measured := flags.Bool("measure", false, "record battery, memory and processor use")
 	if err := parseFlags(flags, args, c); err != nil {
 		return err
 	}
-	if *only == "" {
-		return fmt.Errorf("%w: --only is required; backing up everything is not available yet", errUsage)
+	if *only != "" && (*auto || *confirm) {
+		return fmt.Errorf("%w: --only cannot be combined with --auto or --confirm-missing", errUsage)
 	}
 
-	settings, err := config.Load(*path)
+	if *auto {
+		return backUpAutomatically(ctx, where, *measured, c)
+	}
+	report, err := runBackup(ctx, where, *only, backup.Options{RetireAll: *confirm}, c)
+	printReport(c, report)
+	fmt.Fprintf(c.err, "Peak memory: %s\n", formatBytes(int64(device.PeakMemory())))
+	return err
+}
+
+// runBackup performs one run. If only is not empty, it names the only document
+// to back up.
+func runBackup(ctx context.Context, where *places, only string, options backup.Options, c console) (report backup.Report, err error) {
+	settings, err := config.Load(where.config)
 	if errors.Is(err, fs.ErrNotExist) {
-		return errors.New("this tablet is not connected; run inktocloud connect")
+		return report, errors.New("this tablet is not connected; run inktocloud connect")
 	}
 	if err != nil {
-		return err
+		return report, err
 	}
-	if err := os.MkdirAll(*tempDir, 0o700); err != nil {
-		return fmt.Errorf("create temporary folder: %w", err)
+	if err := os.MkdirAll(where.data, 0o700); err != nil {
+		return report, fmt.Errorf("create data folder: %w", err)
 	}
 
-	library, closer, err := openLibrary(*source, c)
+	lock, err := device.Lock(where.lock())
+	if errors.Is(err, device.ErrLocked) {
+		return report, fmt.Errorf("%w: %w", errConditions, err)
+	}
 	if err != nil {
-		return err
+		return report, err
+	}
+	defer func() { err = errors.Join(err, lock.Close()) }()
+
+	// Only an interrupted run leaves files here, and none is running now.
+	if err := errors.Join(os.RemoveAll(where.temp()), os.Mkdir(where.temp(), 0o700)); err != nil {
+		return report, fmt.Errorf("prepare temporary folder: %w", err)
+	}
+	free, err := device.FreeSpace(where.temp())
+	if err != nil {
+		return report, err
+	}
+	if free < minFreeSpace {
+		return report, fmt.Errorf("the tablet has only %s free; at least %s are needed", formatBytes(int64(free)), formatBytes(minFreeSpace))
+	}
+
+	library, closer, err := openLibrary(where.source, c)
+	if err != nil {
+		return report, err
 	}
 	defer func() { err = errors.Join(err, closer.Close()) }()
 
-	doc, err := findByName(ctx, library, *only)
-	if err != nil {
-		return err
+	if only != "" {
+		doc, err := findByName(ctx, library, only)
+		if err != nil {
+			return report, err
+		}
+		options.Only = doc.ID
 	}
 
 	client := receiver.NewClient(settings.ReceiverURL, settings.Key, receiver.NewHTTPClient())
-	start := time.Now()
-	size, err := backup.NewRunner(library, client, *tempDir).BackUp(ctx, doc)
-	if err != nil {
-		return err
-	}
+	logger := slog.New(slog.NewTextHandler(c.err, nil))
+	runner := backup.NewRunner(library, client, store.NewFile(where.state()), where.temp(), logger)
 
-	fmt.Fprintf(c.err, "Backed up %d bytes in %.1f s\n", size, time.Since(start).Seconds())
-	printPeakMemory(c)
-	return nil
+	start := time.Now()
+	report, err = runner.Run(ctx, options)
+	fmt.Fprintf(c.err, "Finished in %.1f s\n", time.Since(start).Seconds())
+	if err == nil && report.Failed > 0 {
+		err = fmt.Errorf("%d documents could not be backed up; they will be tried again next time", report.Failed)
+	}
+	return report, err
+}
+
+// printReport lists what a run did.
+func printReport(c console, r backup.Report) {
+	if r.Uploaded > 0 {
+		fmt.Fprintf(c.err, "Uploaded: %d (%s)\n", r.Uploaded, formatBytes(r.Bytes))
+	}
+	for _, line := range []struct {
+		label string
+		count int
+	}{
+		{"Renamed or moved", r.Moved},
+		{"No longer on the tablet, set aside", r.Retired},
+		{"Up to date", r.Unchanged},
+		{"Left for later", r.Postponed},
+		{"Too large to back up (over 35 MB)", r.TooLarge},
+		{"Failed", r.Failed},
+	} {
+		if line.count > 0 {
+			fmt.Fprintf(c.err, "%s: %d\n", line.label, line.count)
+		}
+	}
+	if r.Missing > 0 {
+		fmt.Fprintf(c.err, "%d documents disappeared at once. If you deleted them, run: inktocloud run --confirm-missing\n", r.Missing)
+	}
+}
+
+// formatBytes returns a size that is easy to read.
+func formatBytes(n int64) string {
+	switch {
+	case n >= 1<<20:
+		return fmt.Sprintf("%.1f MB", float64(n)/(1<<20))
+	case n >= 1<<10:
+		return fmt.Sprintf("%.1f KB", float64(n)/(1<<10))
+	default:
+		return fmt.Sprintf("%d bytes", n)
+	}
 }

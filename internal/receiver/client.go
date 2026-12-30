@@ -28,9 +28,6 @@ const (
 )
 
 var (
-	// ErrTooLarge means a document is over the receiver's size limit.
-	ErrTooLarge = errors.New("document is larger than 35 MB")
-
 	// ErrInvalidURL means an address is not a deployed Apps Script web app.
 	ErrInvalidURL = errors.New("not a web app URL; it must start with https://script.google.com/ and end in /exec")
 
@@ -59,6 +56,19 @@ func (e *Error) Error() string {
 	default:
 		return "the receiver reported " + e.Code
 	}
+}
+
+// Is lets the backup rules recognize failures that need a special reaction.
+func (e *Error) Is(target error) bool {
+	switch e.Code {
+	case "unauthorized", "unsupported_version", "pairing_closed":
+		return target == backup.ErrUnavailable
+	case "unknown_document":
+		return target == backup.ErrUnknownDocument
+	case "too_large":
+		return target == backup.ErrTooLarge
+	}
+	return false
 }
 
 // Client talks to one receiver.
@@ -116,6 +126,11 @@ type document struct {
 	Path []string          `json:"path"`
 }
 
+// newDocument always sends the path as a list, even when it is empty.
+func newDocument(doc backup.Document) *document {
+	return &document{ID: doc.ID, Name: doc.Name, Path: append([]string{}, doc.Path...)}
+}
+
 type archive struct {
 	Size   int64  `json:"size"`
 	SHA256 string `json:"sha256"`
@@ -137,7 +152,22 @@ type answer struct {
 
 // Pair registers the client's key. The receiver must be open for pairing.
 func (c *Client) Pair(ctx context.Context) error {
-	body, err := json.Marshal(request{Version: protocolVersion, Key: c.key, Action: "pair"})
+	return c.order(ctx, "pair", nil)
+}
+
+// Move applies the name and folder of doc to its backup.
+func (c *Client) Move(ctx context.Context, doc backup.Document) error {
+	return c.order(ctx, "move", newDocument(doc))
+}
+
+// Retire sets aside the backup of a document that left the tablet.
+func (c *Client) Retire(ctx context.Context, doc backup.Document) error {
+	return c.order(ctx, "retire", newDocument(doc))
+}
+
+// order sends a request that has no archive.
+func (c *Client) order(ctx context.Context, action string, doc *document) error {
+	body, err := json.Marshal(request{Version: protocolVersion, Key: c.key, Action: action, Document: doc})
 	if err != nil {
 		return err
 	}
@@ -148,7 +178,7 @@ func (c *Client) Pair(ctx context.Context) error {
 // Put creates or replaces the backup of doc.
 func (c *Client) Put(ctx context.Context, doc backup.Document, a backup.Archive) error {
 	if a.Size > maxArchiveBytes {
-		return ErrTooLarge
+		return backup.ErrTooLarge
 	}
 	body, length, err := c.newPutBody(doc, a)
 	if err != nil {
@@ -173,7 +203,7 @@ func (c *Client) newPutBody(doc backup.Document, a backup.Archive) (io.ReadClose
 		Version:  protocolVersion,
 		Key:      c.key,
 		Action:   "put",
-		Document: &document{ID: doc.ID, Name: doc.Name, Path: append([]string{}, doc.Path...)},
+		Document: newDocument(doc),
 		Archive:  &archive{Size: a.Size, SHA256: a.SHA256},
 	})
 	if err != nil {
@@ -213,7 +243,7 @@ func (c *Client) send(ctx context.Context, body io.Reader, length int64) (receip
 
 	resp, err := c.http.Do(req)
 	if err != nil {
-		return receipt{}, fmt.Errorf("contact the receiver: %w", hideURL(err))
+		return receipt{}, fmt.Errorf("%w: contact the receiver: %w", backup.ErrUnavailable, hideURL(err))
 	}
 	defer resp.Body.Close()
 

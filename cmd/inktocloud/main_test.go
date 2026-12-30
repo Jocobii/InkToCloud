@@ -10,6 +10,10 @@ import (
 	"strings"
 	"testing"
 	"testing/fstest"
+	"time"
+
+	"github.com/Jocobii/InkToCloud/internal/backup"
+	"github.com/Jocobii/InkToCloud/internal/device"
 )
 
 // notesFolder returns a folder with one notebook called "Diary" and two called
@@ -69,7 +73,10 @@ func TestRunErrors(t *testing.T) {
 		{"no such document", []string{"export", "--name", "diary", "--source", dir}, "", exitFailed, "no document"},
 		{"repeated name", []string{"export", "--name", "Twin", "--source", dir}, "", exitFailed, "2 documents"},
 		{"no such folder", []string{"export", "--name", "Diary", "--source", dir + "/missing"}, "", exitFailed, "open notes folder"},
-		{"run without name", []string{"run"}, "", exitUsage, "--only is required"},
+		{"options that conflict", []string{"run", "--auto", "--only", "Diary"}, "", exitUsage, "cannot be combined"},
+		{"permanent schedule", []string{"schedule"}, "", exitUsage, "--until-restart"},
+		{"automatic run without protections", []string{"run", "--auto", "--source", dir}, "", exitFailed, "not protected"},
+		{"no measurements", []string{"measurements", "--data", missing}, "", exitFailed, "no measurements"},
 		{"not connected", []string{"run", "--only", "Diary", "--config", missing}, "", exitFailed, "not connected"},
 		{"wrong address", []string{"connect", "--config", missing}, "https://example.com\n", exitFailed, "not a web app URL"},
 		{"no address", []string{"connect", "--config", missing}, "", exitFailed, "not a web app URL"},
@@ -89,6 +96,46 @@ func TestRunErrors(t *testing.T) {
 				t.Errorf("wrote %d bytes to stdout, want none", stdout.Len())
 			}
 		})
+	}
+}
+
+func TestReasonToWait(t *testing.T) {
+	now := time.Date(2026, 12, 30, 8, 0, 0, 0, time.UTC)
+	failing := backup.LastRun{Finished: now.Add(-10 * time.Minute), Failures: 3}
+	future := backup.LastRun{Finished: now.Add(time.Hour), Failures: 3}
+	tests := []struct {
+		name   string
+		power  device.Power
+		online bool
+		last   backup.LastRun
+		want   string
+	}{
+		{"ready", device.Power{Percent: 30}, true, backup.LastRun{}, ""},
+		{"low battery", device.Power{Percent: 29}, true, backup.LastRun{}, "battery"},
+		{"low battery but charging", device.Power{Percent: 5, Charging: true}, true, backup.LastRun{}, ""},
+		{"no Wi-Fi", device.Power{Percent: 90}, false, backup.LastRun{}, "Wi-Fi"},
+		{"several failures", device.Power{Percent: 90}, true, failing, "failures"},
+		{"clock was corrected", device.Power{Percent: 90}, true, future, ""},
+	}
+	for _, tt := range tests {
+		got := reasonToWait(tt.power, tt.online, tt.last, now)
+		if (got == "") != (tt.want == "") || !strings.Contains(got, tt.want) {
+			t.Errorf("%s: reasonToWait() = %q, want %q", tt.name, got, tt.want)
+		}
+	}
+}
+
+func TestStatusBeforeTheFirstBackup(t *testing.T) {
+	var stdout, stderr bytes.Buffer
+	dir := t.TempDir()
+	args := []string{"status", "--data", dir, "--config", filepath.Join(dir, "config.json")}
+	if code := run(t.Context(), args, console{out: &stdout, err: &stderr}); code != exitOK {
+		t.Fatalf("run() = %d; stderr: %s", code, stderr.String())
+	}
+	for _, want := range []string{"Connected: no", "Automatic backups: off", "Last backup: never"} {
+		if !strings.Contains(stderr.String(), want) {
+			t.Errorf("status = %q, want it to contain %q", stderr.String(), want)
+		}
 	}
 }
 
