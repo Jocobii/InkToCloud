@@ -53,7 +53,7 @@ func backUpIfReady(ctx context.Context, where *places, power device.Power, c con
 		return backup.Report{}, fmt.Errorf("%w: %s", errConditions, reason)
 	}
 
-	options := backup.Options{QuietTime: quietTime, TimeLimit: autoTimeLimit}
+	options := backup.Options{QuietTime: quietTime, TimeLimit: autoTimeLimit, RespectWaits: true}
 	if !power.Charging {
 		options.MaxSize = maxSizeOnBattery
 	}
@@ -105,8 +105,15 @@ func check(_ context.Context, args []string, c console) error {
 // checkProtections makes sure that the system keeps this program away from the
 // notes and limits its memory. Automatic runs refuse to work without this.
 func checkProtections(where *places) error {
-	if device.CanWrite(where.source) {
+	if !device.IsReadOnly(where.source) {
 		return errors.New("the notes folder is not protected against changes; use inktocloud schedule")
+	}
+	exposed, err := device.HasStorageDevices(os.DirFS("/dev"))
+	if err != nil {
+		return err
+	}
+	if exposed {
+		return errors.New("the tablet's storage is not protected against direct changes")
 	}
 	limit, err := device.MemoryLimit(os.DirFS("/"))
 	if err != nil {

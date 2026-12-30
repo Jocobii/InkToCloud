@@ -24,7 +24,7 @@ Node.js 22 or later is enough. There is nothing to install.
 npm test
 ```
 
-To check a real deployment, run `setup` in Apps Script and then, within 30 minutes:
+To check a real deployment, run `setup` in Apps Script and then, within 30 minutes, run this and enter the URL and the code:
 
 ```sh
 node scripts/check-deployment.js path/to/document.rmdoc

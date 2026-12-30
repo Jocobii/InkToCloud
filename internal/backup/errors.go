@@ -12,6 +12,10 @@ var (
 	// ErrTooLarge means the destination does not accept documents of this size.
 	ErrTooLarge = errors.New("document is too large")
 
+	// ErrRefused means the destination will never accept this version of a
+	// document, so sending it again is pointless.
+	ErrRefused = errors.New("document was refused")
+
 	// ErrUnknownDocument means the destination has no backup of a document.
 	ErrUnknownDocument = errors.New("destination does not have this document")
 

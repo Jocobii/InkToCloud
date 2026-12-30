@@ -85,12 +85,16 @@ func place(doc Document) string {
 type memoryStore struct{ state State }
 
 func (m *memoryStore) Load() (State, error) {
-	return State{Documents: maps.Clone(m.state.Documents), LastRun: m.state.LastRun}, nil
+	return m.state.clone(), nil
 }
 
 func (m *memoryStore) Save(state State) error {
-	m.state = State{Documents: maps.Clone(state.Documents), LastRun: state.LastRun}
+	m.state = state.clone()
 	return nil
+}
+
+func (s State) clone() State {
+	return State{Documents: maps.Clone(s.Documents), LastRun: s.LastRun, Troubles: maps.Clone(s.Troubles)}
 }
 
 type fixture struct {
@@ -310,14 +314,17 @@ func TestRunContinuesAfterOneFailure(t *testing.T) {
 	f := newFixture(t, doc("a", "one"), doc("b", "two"))
 	f.cloud.errs["a"] = errFailed
 	f.expect(Options{}, Report{Uploaded: 1, Failed: 1, Bytes: 3}, "put a", "put b")
-	if got := f.store.state.LastRun.Failures; got != 1 {
-		t.Errorf("Failures = %d, want 1", got)
+	if got := f.store.state.LastRun.Failures; got != 0 {
+		t.Errorf("Failures = %d, want 0: one document must not delay the others", got)
+	}
+	if got := f.store.state.Troubles["a"].Failures; got != 1 {
+		t.Errorf("failures of the document = %d, want 1", got)
 	}
 
 	delete(f.cloud.errs, "a")
 	f.expect(Options{}, Report{Uploaded: 1, Unchanged: 1, Bytes: 3}, "put a")
-	if got := f.store.state.LastRun.Failures; got != 0 {
-		t.Errorf("Failures = %d after a good run, want 0", got)
+	if got := len(f.store.state.Troubles); got != 0 {
+		t.Errorf("%d documents in trouble after a good run, want 0", got)
 	}
 }
 
@@ -391,4 +398,55 @@ func TestLimitedWriterNeverWritesMore(t *testing.T) {
 	if got := written.String(); got != "12345" {
 		t.Errorf("wrote %q, want 12345", got)
 	}
+}
+
+func TestRunReachesGoodDocumentsBehindBadOnes(t *testing.T) {
+	for name, problem := range map[string]error{"failure": errFailed, "lost connection": ErrUnavailable} {
+		t.Run(name, func(t *testing.T) {
+			docs := many(4)
+			docs[3].ModTime = now.Add(-24 * time.Hour) // The bad ones are newer.
+			f := newFixture(t, docs...)
+			for _, bad := range docs[:3] {
+				f.cloud.errs[bad.ID] = problem
+			}
+			for range 4 {
+				f.run(Options{})
+			}
+			if _, saved := f.cloud.files[docs[3].ID]; !saved {
+				t.Error("the good document was never backed up")
+			}
+		})
+	}
+}
+
+func TestRunWaitsBeforeTryingABadDocumentAgain(t *testing.T) {
+	f := newFixture(t, doc("a", "one"))
+	f.cloud.errs["a"] = errFailed
+	automatic := Options{RespectWaits: true}
+	for range 3 {
+		f.expect(automatic, Report{Failed: 1}, "put a")
+	}
+	f.expect(automatic, Report{Postponed: 1})
+
+	f.runner.now = func() time.Time { return now.Add(30 * time.Minute) }
+	f.expect(automatic, Report{Failed: 1}, "put a")
+	f.expect(Options{}, Report{Failed: 1}, "put a") // Asked for by the owner.
+}
+
+func TestRunSendsRefusedDocumentsOnce(t *testing.T) {
+	f := newFixture(t, doc("a", "one"), doc("b", "two"))
+	f.cloud.errs["a"] = fmt.Errorf("receiver: %w", ErrRefused)
+	f.expect(Options{}, Report{Refused: 1, Uploaded: 1, Bytes: 3}, "put a", "put b")
+	f.expect(Options{}, Report{Refused: 1, Unchanged: 1})
+
+	delete(f.cloud.errs, "a")
+	f.tablet.listing.Documents[0].Name = "Renamed"
+	f.expect(Options{}, Report{Uploaded: 1, Unchanged: 1, Bytes: 3}, "put a")
+}
+
+func TestRunBacksUpDocumentsFromTheFuture(t *testing.T) {
+	future := doc("a", "one")
+	future.ModTime = now.Add(365 * 24 * time.Hour)
+	f := newFixture(t, future)
+	f.expect(Options{QuietTime: 2 * time.Minute}, Report{Uploaded: 1, Bytes: 3}, "put a")
 }

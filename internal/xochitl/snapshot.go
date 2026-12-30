@@ -55,6 +55,10 @@ func (l *Library) snapshot(names []string) (map[string]fileVersion, error) {
 // other special files are left out, because they could lead outside the
 // document.
 func (l *Library) addVersions(files map[string]fileVersion, root string) error {
+	// WalkDir would follow root itself if it is a link.
+	if info, err := fs.Lstat(l.files, root); err == nil && info.Mode()&fs.ModeSymlink != 0 {
+		return nil
+	}
 	return fs.WalkDir(l.files, root, func(name string, entry fs.DirEntry, err error) error {
 		if err == nil && !entry.Type().IsRegular() {
 			return nil

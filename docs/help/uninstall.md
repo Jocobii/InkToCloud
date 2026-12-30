@@ -32,7 +32,10 @@ You can delete the **InkToCloud** folder from Drive whenever you want. That dele
 ## If the tablet is lost
 
 1. In [Apps Script](https://script.google.com), run **disconnectTablet**. From that moment, the tablet cannot send anything.
-2. Check that your backups look right in Drive.
+2. Select **Deploy > Manage deployments**, then **Archive**. The address was on the tablet, and this makes it stop working.
+3. Check that your backups look right in Drive. If one was replaced, look for [an older version](restore.md#an-older-version).
+
+To connect a new tablet later, select **Deploy > New deployment** and use the new address.
 
 What InkToCloud stores on the tablet cannot be used to open your Google account or read your Drive.
 

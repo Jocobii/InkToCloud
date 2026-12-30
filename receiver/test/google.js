@@ -1,6 +1,6 @@
 // Loads the receiver with an in-memory version of the Google services it uses.
 
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { readFileSync, readdirSync } from 'node:fs';
 import vm from 'node:vm';
 
@@ -129,6 +129,8 @@ export function startReceiver() {
       getScriptProperties: () => ({
         getProperty: (name) => properties.get(name) ?? null,
         setProperty: (name, value) => properties.set(name, value),
+        setProperties: (values) =>
+          Object.entries(values).forEach(([name, value]) => properties.set(name, value)),
         deleteProperty: (name) => properties.delete(name),
       }),
     },
@@ -149,6 +151,7 @@ export function startReceiver() {
         const data = typeof value === 'string' ? value : Buffer.from(value);
         return signed(createHash(algorithm).update(data).digest());
       },
+      getUuid: () => randomUUID(),
       base64Decode: (text) => {
         if (!/^[A-Za-z0-9+/]*={0,2}$/.test(text)) {
           throw new Error('Could not decode string.');
@@ -167,7 +170,11 @@ export function startReceiver() {
     drive,
     properties,
     state,
-    setup: () => context.setup(),
+    /** Returns the code that setup shows to the owner. */
+    setup: () => {
+      context.setup();
+      return state.logs.at(-1).match(/[A-Z0-9]{4}-[A-Z0-9]{4}$/)[0];
+    },
     disconnectTablet: () => context.disconnectTablet(),
     postRaw: (contents) => JSON.parse(context.doPost({ postData: { contents } }).text),
     post(request) {

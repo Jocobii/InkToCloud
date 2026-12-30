@@ -8,6 +8,8 @@ import (
 	"io/fs"
 	"log/slog"
 	"os"
+	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/Jocobii/InkToCloud/internal/backup"
@@ -60,6 +62,9 @@ func loadSettings(path string) (config.Config, error) {
 // runBackup performs one run. If only is not empty, it names the only document
 // to back up.
 func runBackup(ctx context.Context, where *places, settings config.Config, only string, options backup.Options, c console) (report backup.Report, err error) {
+	if err := checkDataDir(where); err != nil {
+		return report, err
+	}
 	if err := os.MkdirAll(where.data, 0o700); err != nil {
 		return report, fmt.Errorf("create data folder: %w", err)
 	}
@@ -74,7 +79,7 @@ func runBackup(ctx context.Context, where *places, settings config.Config, only 
 	defer func() { err = errors.Join(err, lock.Close()) }()
 
 	// Only an interrupted run leaves files here, and none is running now.
-	if err := errors.Join(os.RemoveAll(where.temp()), os.Mkdir(where.temp(), 0o700)); err != nil {
+	if err := cleanTemp(where.temp()); err != nil {
 		return report, fmt.Errorf("prepare temporary folder: %w", err)
 	}
 	free, err := device.FreeSpace(where.temp())
@@ -112,6 +117,38 @@ func runBackup(ctx context.Context, where *places, settings config.Config, only 
 	return report, err
 }
 
+// checkDataDir makes sure that the program's files stay out of the notes folder.
+func checkDataDir(where *places) error {
+	data, dataErr := filepath.Abs(where.data)
+	source, sourceErr := filepath.Abs(where.source)
+	if err := errors.Join(dataErr, sourceErr); err != nil {
+		return err
+	}
+	inside, err := filepath.Rel(source, data)
+	if err == nil && filepath.IsLocal(inside) {
+		return errors.New("--data must not be inside the notes folder")
+	}
+	return nil
+}
+
+// cleanTemp creates dir if needed and removes unfinished archives. It leaves any
+// other file alone, in case dir is not what it should be.
+func cleanTemp(dir string) error {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return err
+	}
+	for _, entry := range entries {
+		if strings.HasPrefix(entry.Name(), backup.TempPrefix) {
+			err = errors.Join(err, os.Remove(filepath.Join(dir, entry.Name())))
+		}
+	}
+	return err
+}
+
 // printReport lists what a run did.
 func printReport(c console, r backup.Report) {
 	if r.Uploaded > 0 {
@@ -126,6 +163,7 @@ func printReport(c console, r backup.Report) {
 		{"Up to date", r.Unchanged},
 		{"Left for later", r.Postponed},
 		{"Too large to back up (over 35 MB)", r.TooLarge},
+		{"Refused by the receiver", r.Refused},
 		{"Failed", r.Failed},
 	} {
 		if line.count > 0 {

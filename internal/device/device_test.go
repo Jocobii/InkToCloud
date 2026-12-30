@@ -2,6 +2,7 @@ package device
 
 import (
 	"errors"
+	"io/fs"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -111,15 +112,30 @@ func TestLock(t *testing.T) {
 	again.Close()
 }
 
-func TestFreeSpaceAndCanWrite(t *testing.T) {
+func TestFreeSpace(t *testing.T) {
 	dir := t.TempDir()
 	if free, err := FreeSpace(dir); err != nil || free == 0 {
 		t.Errorf("FreeSpace() = %d, %v", free, err)
 	}
-	if !CanWrite(dir) {
-		t.Error("CanWrite() = false for a new folder")
+}
+
+func TestIsReadOnlyNeedsProof(t *testing.T) {
+	dir := t.TempDir()
+	for _, path := range []string{dir, filepath.Join(dir, "missing")} {
+		if IsReadOnly(path) {
+			t.Errorf("IsReadOnly(%q) = true", path)
+		}
 	}
-	if CanWrite(filepath.Join(dir, "missing")) {
-		t.Error("CanWrite() = true for a missing folder")
+}
+
+func TestHasStorageDevices(t *testing.T) {
+	character := &fstest.MapFile{Mode: fs.ModeDevice | fs.ModeCharDevice}
+	dev := fstest.MapFS{"null": character, "shm": {Mode: fs.ModeDir}}
+	if exposed, err := HasStorageDevices(dev); err != nil || exposed {
+		t.Errorf("HasStorageDevices() = %t, %v without disks", exposed, err)
+	}
+	dev["mmcblk0"] = &fstest.MapFile{Mode: fs.ModeDevice}
+	if exposed, err := HasStorageDevices(dev); err != nil || !exposed {
+		t.Errorf("HasStorageDevices() = %t, %v with a disk", exposed, err)
 	}
 }

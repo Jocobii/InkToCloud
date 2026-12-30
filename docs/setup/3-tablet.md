@@ -53,7 +53,7 @@ Then move the steps below to docs/technical/development.md.
 
 ## Connect it to your Drive
 
-1. In Google Apps Script, run **setup** again. It lets one tablet connect during the next **30 minutes**.
+1. In Google Apps Script, run **setup** again. It shows a **code** such as `ABCD-EFGH`, which works once and only for the next **30 minutes**.
 2. In Terminal, run:
 
    ```sh
@@ -62,6 +62,7 @@ Then move the steps below to docs/technical/development.md.
 
 3. Type the tablet's password.
 4. When it asks for the **Web app URL**, paste the address that ends in `/exec`.
+5. When it asks for the **code**, type the one that **setup** shows now. An earlier code does not work.
 
 **You should see:** "Connected. This tablet can now send backups to your Drive."
 

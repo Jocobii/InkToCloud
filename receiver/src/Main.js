@@ -14,11 +14,12 @@
  */
 function setup() {
   ensureRootFolder_();
-  openPairing_();
+  const code = openPairing_();
   console.log(
-    'Ready. The "%s" folder is in your Drive. Deploy this project as a web app ' +
-      'and connect your tablet within 30 minutes.',
+    'Ready. The "%s" folder is in your Drive. To connect your tablet, use this code ' +
+      'within 30 minutes: %s',
     ROOT_FOLDER_NAME,
+    code,
   );
 }
 

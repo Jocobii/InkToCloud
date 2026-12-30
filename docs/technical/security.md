@@ -15,8 +15,9 @@
 |---|---|---|
 | The key is stolen | It can only send, move and retire; replacing it in Google revokes it | An attacker could upload junk, fill the Drive storage or replace backups. One replaced version per document and day is kept for good, up to 200, so at most the last day of changes can be lost |
 | The tablet is lost | No Google credentials are stored on it | Root access or developer mode weakens protection of the notes themselves |
-| A bug tries to change notes | The system mounts everything read-only for the agent, except its own folder | A fault in the operating system itself |
-| Someone else pairs first | Pairing opens only by the owner, for 30 minutes and one tablet; the owner's tablet reports it closed | Junk could arrive until the owner runs `setup` or `disconnectTablet` |
+| A bug tries to change notes or the system | Automatic runs see files as read-only, except the agent's own folder, and cannot reach storage devices or kernel settings | A fault in the operating system itself. **Commands that the owner runs by hand do not have these protections** |
+| Someone else tries to pair | Only the owner opens pairing, for 30 minutes, and only the owner sees the code | None significant |
+| A stranger learns the URL | Without the key they cannot save, read or change anything | They could send enough requests to use up the owner's daily Apps Script quota, which stops backups until the next day. Archiving the deployment and creating a new one ends it |
 | Someone guesses requests | Key of at least 256 random bits | None significant |
 | A malicious release | Planned: reviewed changes, checksums and signed build provenance | The owner must install from the official source |
 | The Google account is breached | Recommend two-step verification | Backups are not end-to-end encrypted in v1 |
@@ -41,7 +42,21 @@ ProtectSystem=strict
 ProtectHome=read-only
 ReadWritePaths=/home/root/.local/share/inktocloud
 InaccessiblePaths=-/home/root/.config/remarkable
-RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+RestrictAddressFamilies=AF_INET AF_INET6
+PrivateDevices=yes
+PrivateTmp=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
 ```
 
 ```ini
@@ -53,7 +68,7 @@ WakeSystem=false
 
 During the trial, these units live in `/run/systemd/system`, which the system empties when it restarts. A permanent timer comes with M2.
 
-The agent does not trust that the sandbox works. Before starting the timer, and again on every automatic run, it checks that it cannot write to the notes folder and that its memory is limited. Otherwise it refuses to work.
+The agent does not trust that the sandbox works. Before starting the timer, and again on every automatic run, it checks that the notes folder is mounted read-only, that it cannot see storage devices and that its memory is limited. Otherwise it refuses to work.
 
 Boot must not depend on this service. The agent must not change the notes app, the bootloader, the display or XOVI.
 

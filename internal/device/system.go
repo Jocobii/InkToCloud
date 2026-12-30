@@ -8,6 +8,7 @@ import (
 	"io/fs"
 	"os"
 	"path"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -62,10 +63,23 @@ func Lock(path string) (io.Closer, error) {
 	return file, nil
 }
 
-// CanWrite reports whether the system would let this program change dir.
-func CanWrite(dir string) bool {
+// IsReadOnly reports whether the system mounts dir read-only for this program.
+// Any other reason for not being able to write there proves nothing.
+func IsReadOnly(dir string) bool {
 	const writeAccess = 2
-	return syscall.Access(dir, writeAccess) == nil
+	return errors.Is(syscall.Access(dir, writeAccess), syscall.EROFS)
+}
+
+// HasStorageDevices reports whether this program can see disks in dev, the
+// folder with the system's devices. Writing to one could damage the tablet.
+func HasStorageDevices(dev fs.FS) (bool, error) {
+	entries, err := fs.ReadDir(dev, ".")
+	if err != nil {
+		return false, fmt.Errorf("look for storage devices: %w", err)
+	}
+	return slices.ContainsFunc(entries, func(entry fs.DirEntry) bool {
+		return entry.Type()&fs.ModeDevice != 0 && entry.Type()&fs.ModeCharDevice == 0
+	}), nil
 }
 
 // MemoryLimit returns the most memory the system lets this program use. It

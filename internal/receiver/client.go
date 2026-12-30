@@ -13,6 +13,7 @@ import (
 	"net/http"
 	"net/url"
 	"regexp"
+	"strings"
 	"time"
 
 	"github.com/Jocobii/InkToCloud/internal/backup"
@@ -23,6 +24,11 @@ const (
 
 	maxAnswerBytes = 64 << 10
 	maxRedirects   = 5
+
+	// The receiver refuses longer names and paths. A character takes one or two
+	// of its 500 units.
+	maxNameLength = 250
+	maxPathLength = 50
 )
 
 var (
@@ -47,6 +53,8 @@ func (e *Error) Error() string {
 	switch e.Code {
 	case "unauthorized":
 		return "the receiver refused this tablet; connect it again"
+	case "wrong_code":
+		return "that is not the code that setup shows in Apps Script; check it and try again"
 	case "pairing_closed":
 		return "the receiver is not accepting tablets; run setup in Apps Script and try again within 30 minutes"
 	case "unsupported_version":
@@ -65,6 +73,8 @@ func (e *Error) Is(target error) bool {
 		return target == backup.ErrUnknownDocument
 	case "too_large":
 		return target == backup.ErrTooLarge
+	case "invalid_request":
+		return target == backup.ErrRefused
 	}
 	return false
 }
@@ -113,6 +123,7 @@ type request struct {
 	Version  int       `json:"version"`
 	Key      string    `json:"key"`
 	Action   string    `json:"action"`
+	Code     string    `json:"code,omitempty"`
 	Document *document `json:"document,omitempty"`
 	// Archive stays last: see newPutBody.
 	Archive *archive `json:"archive,omitempty"`
@@ -126,7 +137,23 @@ type document struct {
 
 // newDocument always sends the path as a list, even when it is empty.
 func newDocument(doc backup.Document) *document {
-	return &document{ID: doc.ID, Name: doc.Name, Path: append([]string{}, doc.Path...)}
+	path := []string{}
+	for _, name := range doc.Path[:min(len(doc.Path), maxPathLength)] {
+		path = append(path, acceptedName(name))
+	}
+	return &document{ID: doc.ID, Name: acceptedName(doc.Name), Path: path}
+}
+
+// acceptedName adjusts names that the receiver would refuse. An odd name must
+// not leave a document without a backup.
+func acceptedName(name string) string {
+	if strings.TrimSpace(name) == "" {
+		return "Untitled"
+	}
+	if characters := []rune(name); len(characters) > maxNameLength {
+		return string(characters[:maxNameLength])
+	}
+	return name
 }
 
 type archive struct {
@@ -148,24 +175,26 @@ type answer struct {
 	Error   *Error  `json:"error"`
 }
 
-// Pair registers the client's key. The receiver must be open for pairing.
-func (c *Client) Pair(ctx context.Context) error {
-	return c.order(ctx, "pair", nil)
+// Pair registers the client's key. code is the one that the receiver showed to
+// its owner when it was opened for pairing.
+func (c *Client) Pair(ctx context.Context, code string) error {
+	return c.order(ctx, request{Action: "pair", Code: code})
 }
 
 // Move applies the name and folder of doc to its backup.
 func (c *Client) Move(ctx context.Context, doc backup.Document) error {
-	return c.order(ctx, "move", newDocument(doc))
+	return c.order(ctx, request{Action: "move", Document: newDocument(doc)})
 }
 
 // Retire sets aside the backup of a document that left the tablet.
 func (c *Client) Retire(ctx context.Context, doc backup.Document) error {
-	return c.order(ctx, "retire", newDocument(doc))
+	return c.order(ctx, request{Action: "retire", Document: newDocument(doc)})
 }
 
 // order sends a request that has no archive.
-func (c *Client) order(ctx context.Context, action string, doc *document) error {
-	body, err := json.Marshal(request{Version: protocolVersion, Key: c.key, Action: action, Document: doc})
+func (c *Client) order(ctx context.Context, order request) error {
+	order.Version, order.Key = protocolVersion, c.key
+	body, err := json.Marshal(order)
 	if err != nil {
 		return err
 	}

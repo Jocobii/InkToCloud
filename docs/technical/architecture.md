@@ -216,6 +216,15 @@ Documents live in one flat folder, `/home/root/.local/share/remarkable/xochitl`.
 - Changes are detected by comparing the names, sizes and dates of a document's files. The metadata file is left out, so opening a document does not count as a change by itself.
 - Unknown files that belong to a document are included and logged by type, so new formats are not lost silently.
 
+### Documents that fail
+
+One document must never hold back the others:
+
+- Documents that failed before are sent last. After three failures in a row, automatic runs also wait before trying them again, from 30 minutes up to 6 hours. `inktocloud run` tries them at once.
+- A document that the receiver refuses is not sent again until it changes.
+- Only runs that could not be completed, for example without a connection, delay the next automatic run.
+- Empty names are replaced by "Untitled", and names over 250 characters are cut, because the receiver would refuse them.
+
 ### Deleted documents
 
 Documents missing from the tablet are *retired*: moved to a separate Drive folder. As a safeguard, the agent retires none and asks the owner to confirm if more than 10 documents disappear at once, or more than 2 that make up over 20% of the library. Documents that exist but cannot be read are never retired.

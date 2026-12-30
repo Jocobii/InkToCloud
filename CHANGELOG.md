@@ -14,8 +14,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com), and versions 
 - Export one document to a file
 - Keep one replaced version of each document per day, so that a damaged notebook or a stolen key cannot erase the good ones
 
+### Changed
+
+- Connecting a tablet needs the code that `setup` shows. Update the receiver and the program together
+- Automatic runs have no access to storage devices, kernel settings or local sockets
+
 ### Fixed
 
 - Stop packaging a document at 35 MB, so that a very large one cannot fill the tablet
+- Try documents that fail after the others, so that they cannot block them
+- Back up documents with an empty or very long name, or with a date in the future
+- Ignore links, special files and oversized metadata in the notes folder
 - Upload everything after connecting to a different receiver, instead of reporting that it is up to date
 - Confirm a backup only if the checksum calculated by Drive matches, so that an incomplete file is noticed and replaced

@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"os"
 	"slices"
 	"time"
@@ -20,6 +21,9 @@ const maxFailuresInARow = 3
 // MaxArchiveSize is the largest archive that is backed up, in bytes. The
 // receiver has the same limit.
 const MaxArchiveSize = 35 << 20
+
+// TempPrefix starts the name of every unfinished archive.
+const TempPrefix = "archive-"
 
 // Source reads documents from the tablet.
 type Source interface {
@@ -72,6 +76,9 @@ type Options struct {
 	// long. Zero means no limit.
 	TimeLimit time.Duration
 
+	// RespectWaits postpones documents that failed recently.
+	RespectWaits bool
+
 	// RetireAll retires missing documents even if many disappeared at once.
 	RetireAll bool
 }
@@ -116,6 +123,10 @@ func (r *Runner) Run(ctx context.Context, options Options) (Report, error) {
 		return Report{}, err
 	}
 
+	if state.Troubles == nil {
+		state.Troubles = make(map[DocumentID]Trouble)
+	}
+
 	run := &run{Runner: r, options: options, state: state, started: r.now()}
 	runErr := run.backUpAll(ctx, listing.Documents)
 	if runErr == nil && options.Only == "" {
@@ -123,7 +134,7 @@ func (r *Runner) Run(ctx context.Context, options Options) (Report, error) {
 	}
 
 	run.state.LastRun = LastRun{Finished: r.now(), Report: run.report}
-	if runErr != nil || run.report.Failed > 0 {
+	if runErr != nil {
 		run.state.LastRun.Failures = state.LastRun.Failures + 1
 	}
 	return run.report, errors.Join(runErr, r.store.Save(run.state))
@@ -140,10 +151,14 @@ type run struct {
 }
 
 func (r *run) backUpAll(ctx context.Context, docs []Document) error {
-	// The latest work comes first, in case the run is cut short.
+	// The latest work comes first, in case the run is cut short. Documents that
+	// keep failing come last, so that they cannot block the others.
 	docs = slices.Clone(docs)
 	slices.SortStableFunc(docs, func(a, b Document) int {
-		return b.ModTime.Compare(a.ModTime)
+		return cmp.Or(
+			cmp.Compare(r.state.Troubles[a.ID].Failures, r.state.Troubles[b.ID].Failures),
+			b.ModTime.Compare(a.ModTime),
+		)
 	})
 	for _, doc := range docs {
 		if r.options.Only != "" && doc.ID != r.options.Only {
@@ -170,12 +185,19 @@ func (r *run) finish(ctx context.Context, id DocumentID, err error) error {
 	case ctx.Err() != nil:
 		return ctx.Err()
 	case errors.Is(err, ErrUnavailable):
+		// This document may be the cause, for example if it is too slow to send.
+		r.recordTrouble(id)
 		return err
 	case errors.Is(err, ErrChanged):
 		r.report.Postponed++
 		return nil
+	case errors.Is(err, ErrRefused):
+		r.report.Refused++
+		r.logger.Warn("document was refused", "id", id.Short())
+		return nil
 	}
 
+	r.recordTrouble(id)
 	r.report.Failed++
 	r.failures++
 	r.logger.Error("document not backed up", "id", id.Short(), "error", err)
@@ -183,6 +205,10 @@ func (r *run) finish(ctx context.Context, id DocumentID, err error) error {
 		return fmt.Errorf("stopped after %d failures in a row", r.failures)
 	}
 	return nil
+}
+
+func (r *run) recordTrouble(id DocumentID) {
+	r.state.Troubles[id] = Trouble{Failures: r.state.Troubles[id].Failures + 1, Last: r.now()}
 }
 
 // backUp brings the backup of doc up to date.
@@ -195,16 +221,29 @@ func (r *run) backUp(ctx context.Context, doc Document) error {
 		r.report.TooLarge++
 		return nil
 	case sameContent && record.matches(doc):
-		r.report.Unchanged++
+		if record.Refused {
+			r.report.Refused++
+		} else {
+			r.report.Unchanged++
+		}
 		return nil
-	case sameContent:
+	case r.options.RespectWaits && r.state.Troubles[doc.ID].waiting(r.now()):
+		r.report.Postponed++
+		return nil
+	case sameContent && !record.Refused:
 		return r.move(ctx, doc, record)
-	case r.now().Sub(doc.ModTime) < r.options.QuietTime,
+	case r.beingEdited(doc),
 		r.options.MaxSize > 0 && doc.Size > r.options.MaxSize:
 		r.report.Postponed++
 		return nil
 	}
 	return r.upload(ctx, doc, record)
+}
+
+// beingEdited reports whether doc changed a moment ago. A date far in the future
+// comes from a wrong clock and says nothing.
+func (r *run) beingEdited(doc Document) bool {
+	return r.now().Sub(doc.ModTime).Abs() < r.options.QuietTime
 }
 
 func (r *run) move(ctx context.Context, doc Document, record Record) error {
@@ -226,7 +265,7 @@ func (r *run) move(ctx context.Context, doc Document, record Record) error {
 // therefore never sent, and large documents do not fill the memory. Writing
 // stops at the size limit, so they do not fill the storage either.
 func (r *run) upload(ctx context.Context, doc Document, record Record) (err error) {
-	file, err := os.CreateTemp(r.tempDir, "archive-*")
+	file, err := os.CreateTemp(r.tempDir, TempPrefix+"*")
 	if err != nil {
 		return fmt.Errorf("create temporary file: %w", err)
 	}
@@ -260,6 +299,11 @@ func (r *run) upload(ctx context.Context, doc Document, record Record) (err erro
 	})
 	if errors.Is(err, ErrTooLarge) {
 		return r.skipTooLarge(doc)
+	}
+	if errors.Is(err, ErrRefused) {
+		refused := newRecord(doc, "")
+		refused.Refused = true
+		return errors.Join(err, r.save(doc.ID, refused))
 	}
 	if err != nil {
 		return fmt.Errorf("store document: %w", err)
@@ -302,6 +346,9 @@ func (r *run) retireMissing(ctx context.Context, listing Listing) error {
 	for _, id := range listing.Unreadable {
 		present[id] = true
 	}
+	maps.DeleteFunc(r.state.Troubles, func(id DocumentID, _ Trouble) bool {
+		return !present[id]
+	})
 	var missing []DocumentID
 	active := 0
 	for id, record := range r.state.Documents {
@@ -351,6 +398,7 @@ func (r *run) remember(doc Document, hash string) error {
 
 func (r *run) save(id DocumentID, record Record) error {
 	r.state.Documents[id] = record
+	delete(r.state.Troubles, id)
 	return r.store.Save(r.state)
 }
 

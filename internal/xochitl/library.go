@@ -22,6 +22,11 @@ import (
 // DefaultDir is where the notes app stores documents on the tablet.
 const DefaultDir = "/home/root/.local/share/remarkable/xochitl"
 
+// maxMetadataSize is far above the few hundred bytes of a real metadata file.
+const maxMetadataSize = 1 << 20
+
+var errNotMetadata = errors.New("not a metadata file")
+
 const (
 	metadataExt = ".metadata"
 	trashID     = "trash"
@@ -126,6 +131,14 @@ func (l *Library) entriesByID() (map[string][]string, error) {
 }
 
 func (l *Library) readItem(name string) (item, error) {
+	info, err := fs.Lstat(l.files, name)
+	if err != nil {
+		return item{}, err
+	}
+	// Opening a special file could wait forever, and a huge one fill the memory.
+	if !info.Mode().IsRegular() || info.Size() > maxMetadataSize {
+		return item{}, errNotMetadata
+	}
 	data, err := fs.ReadFile(l.files, name)
 	if err != nil {
 		return item{}, err
@@ -170,6 +183,9 @@ func reason(err error) string {
 		return "permission denied"
 	case errors.Is(err, fs.ErrNotExist):
 		return "file disappeared"
+	}
+	if errors.Is(err, errNotMetadata) {
+		return "not a metadata file"
 	}
 	var syntax *json.SyntaxError
 	var mismatch *json.UnmarshalTypeError

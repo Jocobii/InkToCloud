@@ -36,17 +36,19 @@ const change = (action, document) => ({
   document: { id: ID, name: 'Emotions', path: [], ...document },
 });
 
+const pair = (key, code) => ({ version: 1, key, action: 'pair', code });
+
 function pairedReceiver() {
   const receiver = startReceiver();
-  receiver.setup();
-  assert.equal(receiver.post({ version: 1, key: KEY, action: 'pair' }).ok, true);
+  const code = receiver.setup();
+  assert.equal(receiver.post(pair(KEY, code)).ok, true);
   return receiver;
 }
 
 test('pairing accepts one tablet and then closes', () => {
   const receiver = pairedReceiver();
 
-  const second = receiver.post({ version: 1, key: OTHER_KEY, action: 'pair' });
+  const second = receiver.post(pair(OTHER_KEY));
 
   assert.deepEqual(second, failure('pairing_closed'));
   assert.equal(receiver.post({ version: 1, key: KEY, action: 'ping' }).ok, true);
@@ -54,24 +56,50 @@ test('pairing accepts one tablet and then closes', () => {
 
 test('pairing is closed before setup and after 30 minutes', () => {
   const receiver = startReceiver();
-  const pair = { version: 1, key: KEY, action: 'pair' };
-  assert.deepEqual(receiver.post(pair), failure('pairing_closed'));
+  assert.deepEqual(receiver.post(pair(KEY)), failure('pairing_closed'));
 
-  receiver.setup();
+  const code = receiver.setup();
   receiver.state.now += 30 * MINUTE;
 
-  assert.deepEqual(receiver.post(pair), failure('pairing_closed'));
+  assert.deepEqual(receiver.post(pair(KEY, code)), failure('pairing_closed'));
 });
 
 test('a weak key is refused and pairing stays open', () => {
   const receiver = startReceiver();
-  receiver.setup();
+  const code = receiver.setup();
 
-  assert.deepEqual(
-    receiver.post({ version: 1, key: '1234', action: 'pair' }),
-    failure('invalid_request'),
-  );
-  assert.equal(receiver.post({ version: 1, key: KEY, action: 'pair' }).ok, true);
+  assert.deepEqual(receiver.post(pair('1234', code)), failure('invalid_request'));
+  assert.equal(receiver.post(pair(KEY, code)).ok, true);
+});
+
+test('only someone who sees the code can connect', () => {
+  const receiver = pairedReceiver();
+  const code = receiver.setup();
+
+  for (const wrong of [undefined, '', 'AAAA-AAAA', { length: 8 }, code.slice(1)]) {
+    assert.deepEqual(receiver.post(pair(OTHER_KEY, wrong)), failure('wrong_code'));
+  }
+
+  const typed = ` ${code.toLowerCase().replace('-', ' ')} `;
+  assert.equal(receiver.post(pair(OTHER_KEY, typed)).ok, true);
+  assert.deepEqual(receiver.post(pair(KEY, code)), failure('pairing_closed'));
+});
+
+test('every setup gives a new code', () => {
+  const receiver = startReceiver();
+  const old = receiver.setup();
+  const code = receiver.setup();
+
+  assert.notEqual(old, code);
+  assert.ok(![...receiver.properties.values()].join().includes(code.replace('-', '')));
+  assert.deepEqual(receiver.post(pair(KEY, old)), failure('wrong_code'));
+});
+
+test('strangers do not keep the tablet waiting', () => {
+  const receiver = pairedReceiver();
+  receiver.state.locked = true;
+
+  assert.deepEqual(receiver.post(pair(OTHER_KEY)), failure('pairing_closed'));
 });
 
 test('the key itself is never stored or logged', () => {

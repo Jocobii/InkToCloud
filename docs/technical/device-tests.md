@@ -75,8 +75,8 @@ This part sends the notebook from the tablet to your Google Drive. Install the [
 
 1. Check that the tablet is connected to Wi-Fi.
 2. Build and copy the program again, as in steps 1 and 2.
-3. In Apps Script, run `setup`. It allows one tablet to connect during the next 30 minutes.
-4. Connect the tablet and paste the web app URL when asked:
+3. In Apps Script, run `setup`. It shows a code that works for 30 minutes.
+4. Connect the tablet. Enter the web app URL and the code when asked:
 
    ```sh
    ssh -t root@10.11.99.1 /home/root/inktocloud connect

@@ -45,7 +45,7 @@ Keep the manual steps in receiver/README.md.
 > [!CAUTION]
 > If it asks to see, edit or delete **all** of your Google Drive files, stop and cancel. Something was copied wrong.
 
-**You should see:** the word "Ready" at the bottom, and a new **InkToCloud** folder in your [Drive](https://drive.google.com).
+**You should see:** the word "Ready" and a code at the bottom, and a new **InkToCloud** folder in your [Drive](https://drive.google.com).
 
 ## Get the address
 

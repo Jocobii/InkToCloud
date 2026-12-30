@@ -17,6 +17,8 @@ Find the message you see.
 | What you see | What to do |
 |---|---|
 | `the receiver is not accepting tablets` | In Apps Script, run **setup** and connect again within 30 minutes |
+| `that is not the code that setup shows` | Type the newest code. Each time you run **setup**, the earlier code stops working |
+| `the receiver reported wrong_code` | The program on the tablet is older than the receiver. [Copy it again](../setup/3-tablet.md) |
 | `not a web app URL` | Copy the **Web app URL**. It starts with `https://script.google.com/` and ends in `/exec` |
 | `Google returned a web page instead of an answer` | In Apps Script, check that **Who has access** is **Anyone** |
 | `the receiver refused this tablet` | Another device was connected later, or access was removed. Run **setup** and connect again |
@@ -29,8 +31,9 @@ Find the message you see.
 | `destination is unavailable` | Check the Wi-Fi. What is missing will be sent next time |
 | `Left for later` | Nothing is wrong. The notebook was being edited, or it is large and waits for the charger |
 | `Too large to back up` | The document is over 35 MB. InkToCloud cannot save it yet, so keep a copy yourself |
+| `Refused by the receiver` | Try giving the document another name. If that does not help, please [report it](https://github.com/Jocobii/InkToCloud/issues) without including the name |
 | `documents disappeared at once` | If you deleted them, run `inktocloud run --confirm-missing`. If you did not, check the tablet before doing anything else |
-| `the notes folder is not protected` or `does not limit this program's memory` | Your tablet did not apply the protections, so automatic backups stayed off. Manual backups still work. Please [report it](https://github.com/Jocobii/InkToCloud/issues) |
+| `the notes folder is not protected`, `storage is not protected` or `does not limit this program's memory` | Your tablet did not apply the protections, so automatic backups stayed off. Manual backups still work. Please [report it](https://github.com/Jocobii/InkToCloud/issues) |
 
 ## Automatic backups stopped
 

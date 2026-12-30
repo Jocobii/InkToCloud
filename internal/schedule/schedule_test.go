@@ -72,6 +72,8 @@ func TestStartAndStop(t *testing.T) {
 		"ReadWritePaths=/home/root/.local/share/inktocloud\n",
 		"ProtectHome=read-only\n",
 		"MemoryMax=64M\n",
+		"PrivateDevices=yes\n",
+		"RestrictAddressFamilies=AF_INET AF_INET6\n",
 	} {
 		if !strings.Contains(string(text), line) {
 			t.Errorf("service does not contain %q", line)

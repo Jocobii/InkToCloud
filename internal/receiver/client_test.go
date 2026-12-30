@@ -151,7 +151,7 @@ func (r errReader) Read([]byte) (int, error) { return 0, r.err }
 func TestClientErrorsHideTheAddress(t *testing.T) {
 	client := NewClient("http://127.0.0.1:1/secret-address", "key", http.DefaultClient)
 
-	err := client.Pair(t.Context())
+	err := client.Pair(t.Context(), "ABCD-EFGH")
 
 	if err == nil || strings.Contains(err.Error(), "secret-address") {
 		t.Errorf("Pair() error = %v, want one without the address", err)
@@ -161,11 +161,11 @@ func TestClientErrorsHideTheAddress(t *testing.T) {
 func TestClientPair(t *testing.T) {
 	client, got := startServer(t, func(request) string { return `{"ok":true,"receipt":{}}` })
 
-	if err := client.Pair(t.Context()); err != nil {
+	if err := client.Pair(t.Context(), "ABCD-EFGH"); err != nil {
 		t.Fatalf("Pair() error = %v", err)
 	}
-	if got.Action != "pair" || got.Key != "key" {
-		t.Errorf("request = %q with key %q", got.Action, got.Key)
+	if got.Action != "pair" || got.Key != "key" || got.Code != "ABCD-EFGH" || got.Version != 1 {
+		t.Errorf("request = %+v", got)
 	}
 }
 
@@ -194,6 +194,7 @@ func TestErrorIs(t *testing.T) {
 		{"unsupported_version", backup.ErrUnavailable},
 		{"unknown_document", backup.ErrUnknownDocument},
 		{"too_large", backup.ErrTooLarge},
+		{"invalid_request", backup.ErrRefused},
 	}
 	for _, tt := range tests {
 		if err := error(&Error{Code: tt.code}); !errors.Is(err, tt.want) {
@@ -260,5 +261,25 @@ func TestCheckRedirect(t *testing.T) {
 	next := httptest.NewRequest(http.MethodGet, tests[0].address, nil)
 	if err := checkRedirect(next, make([]*http.Request, maxRedirects)); err == nil {
 		t.Error("an endless chain of redirects was followed")
+	}
+}
+
+func TestClientAdjustsNamesTheReceiverWouldRefuse(t *testing.T) {
+	client, got := startServer(t, confirm)
+	doc := backup.Document{ID: emotions.ID, Name: " ", Path: append([]string{""}, make([]string, 60)...)}
+
+	if err := client.Put(t.Context(), doc, archiveOf("ink")); err != nil {
+		t.Fatal(err)
+	}
+	if got.Document.Name != "Untitled" || got.Document.Path[0] != "Untitled" || len(got.Document.Path) != maxPathLength {
+		t.Errorf("document = %+v", got.Document)
+	}
+
+	doc.Name = strings.Repeat("😀", 600)
+	if err := client.Put(t.Context(), doc, archiveOf("ink")); err != nil {
+		t.Fatal(err)
+	}
+	if want := strings.Repeat("😀", maxNameLength); got.Document.Name != want {
+		t.Errorf("name has %d bytes, want %d", len(got.Document.Name), len(want))
 	}
 }

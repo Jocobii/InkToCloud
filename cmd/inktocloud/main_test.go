@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/Jocobii/InkToCloud/internal/backup"
+	"github.com/Jocobii/InkToCloud/internal/config"
 	"github.com/Jocobii/InkToCloud/internal/device"
 )
 
@@ -58,6 +59,10 @@ func TestRunExport(t *testing.T) {
 func TestRunErrors(t *testing.T) {
 	dir := notesFolder(t)
 	missing := filepath.Join(t.TempDir(), "config.json")
+	connected := filepath.Join(t.TempDir(), "config.json")
+	if err := config.Save(connected, config.Config{ReceiverURL: "http://127.0.0.1:1", Key: "key"}); err != nil {
+		t.Fatal(err)
+	}
 	tests := []struct {
 		name     string
 		args     []string
@@ -79,6 +84,8 @@ func TestRunErrors(t *testing.T) {
 		{"no measurements", []string{"measurements", "--data", missing}, "", exitFailed, "no measurements"},
 		{"not connected", []string{"run", "--only", "Diary", "--config", missing}, "", exitFailed, "not connected"},
 		{"wrong address", []string{"connect", "--config", missing}, "https://example.com\n", exitFailed, "not a web app URL"},
+		{"no code", []string{"connect", "--config", missing}, "https://script.google.com/macros/s/AKfy/exec\n", exitFailed, "the code is missing"},
+		{"data inside the notes", []string{"run", "--config", connected, "--source", dir, "--data", dir + "/data"}, "", exitFailed, "inside the notes"},
 		{"no address", []string{"connect", "--config", missing}, "", exitFailed, "not a web app URL"},
 	}
 
@@ -156,5 +163,21 @@ func TestRunHelp(t *testing.T) {
 	}
 	if !strings.Contains(stdout.String(), "Usage:") {
 		t.Errorf("stdout = %q, want usage", stdout.String())
+	}
+}
+
+func TestCleanTempRemovesOnlyArchives(t *testing.T) {
+	dir := t.TempDir()
+	for _, name := range []string{"archive-1", "archive-2", "mine.txt"} {
+		if err := os.WriteFile(filepath.Join(dir, name), nil, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := cleanTemp(dir); err != nil {
+		t.Fatal(err)
+	}
+	left, err := os.ReadDir(dir)
+	if err != nil || len(left) != 1 || left[0].Name() != "mine.txt" {
+		t.Errorf("left = %v (error %v), want only mine.txt", left, err)
 	}
 }

@@ -16,7 +16,7 @@ async function main() {
     throw new Error('Usage: node scripts/check-deployment.js path/to/document.rmdoc');
   }
   const content = await readFile(file);
-  const url = await askForUrl();
+  const { url, code } = await askOwner();
 
   const key = randomBytes(32).toString('hex');
   const document = { id: randomUUID(), name: 'Deployment check', path: ['Test folder'] };
@@ -27,7 +27,7 @@ async function main() {
   };
   const send = (action, fields) => post(url, { version: 1, key, action, ...fields });
 
-  await check('Pair', () => send('pair'));
+  await check('Pair', () => send('pair', { code }));
   await check('Refuse a wrong key', async () => {
     const answer = await post(url, { version: 1, key: 'wrong', action: 'ping' });
     if (answer.error?.code !== 'unauthorized') {
@@ -44,14 +44,15 @@ async function main() {
   console.log('There should be one file, "Deployment check renamed.rmdoc".');
 }
 
-async function askForUrl() {
+async function askOwner() {
   const terminal = createInterface({ input: stdin, output: stdout });
   try {
     const url = (await terminal.question('Web app URL: ')).trim();
     if (!DEPLOYMENT_URL.test(url)) {
       throw new Error('that is not a web app URL; it must end in /exec');
     }
-    return url;
+    const code = await terminal.question('Code shown by setup: ');
+    return { url, code };
   } finally {
     terminal.close();
   }

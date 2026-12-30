@@ -24,18 +24,24 @@ func connect(ctx context.Context, args []string, c console) error {
 		return err
 	}
 
-	fmt.Fprint(c.err, "Web app URL: ")
-	line, err := bufio.NewReader(c.in).ReadString('\n')
-	if err != nil && !errors.Is(err, io.EOF) {
-		return fmt.Errorf("read the URL: %w", err)
+	input := bufio.NewReader(c.in)
+	address, err := ask(c, input, "Web app URL")
+	if err != nil {
+		return err
 	}
-	address := strings.TrimSpace(line)
 	if err := receiver.CheckURL(address); err != nil {
 		return err
 	}
+	code, err := ask(c, input, "Code shown by setup")
+	if err != nil {
+		return err
+	}
+	if code == "" {
+		return errors.New("the code is missing; run setup in Apps Script to get one")
+	}
 
 	key := newKey()
-	if err := receiver.NewClient(address, key, receiver.NewHTTPClient()).Pair(ctx); err != nil {
+	if err := receiver.NewClient(address, key, receiver.NewHTTPClient()).Pair(ctx, code); err != nil {
 		return err
 	}
 	if err := config.Save(*path, config.Config{ReceiverURL: address, Key: key}); err != nil {
@@ -44,6 +50,16 @@ func connect(ctx context.Context, args []string, c console) error {
 
 	fmt.Fprintln(c.err, "Connected. This tablet can now send backups to your Drive.")
 	return nil
+}
+
+// ask returns the line that the owner types after question.
+func ask(c console, input *bufio.Reader, question string) (string, error) {
+	fmt.Fprint(c.err, question+": ")
+	line, err := input.ReadString('\n')
+	if err != nil && !errors.Is(err, io.EOF) {
+		return "", fmt.Errorf("read the answer: %w", err)
+	}
+	return strings.TrimSpace(line), nil
 }
 
 // newKey returns 256 random bits as hexadecimal text.

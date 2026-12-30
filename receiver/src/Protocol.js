@@ -12,7 +12,7 @@ const SHA256_HEX = /^[0-9a-f]{64}$/;
 /**
  * @typedef {{ id: string, name: string, path: string[] }} TabletDocument
  * @typedef {{ size: number, sha256: string, data: string }} Archive
- * @typedef {{ version: number, key: string, action: string,
+ * @typedef {{ version: number, key: string, action: string, code?: string,
  *             document?: TabletDocument, archive?: Archive }} BackupRequest
  */
 
@@ -56,7 +56,9 @@ function handle_(body) {
   }
   const request = parse_(body);
   if (request.action === 'pair') {
-    return withLock_(() => pair_(request.key));
+    // Also checked before waiting for the lock, which anyone could keep busy.
+    requirePairingOpen_();
+    return withLock_(() => pair_(request.key, request.code));
   }
   authenticate_(request.key);
 
