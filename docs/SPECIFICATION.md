@@ -4,7 +4,7 @@
 
 | | |
 |---|---|
-| Status | Draft, ready for the proof of concept |
+| Status | Draft, proof of concept in progress |
 | Version | 0.3.0 |
 | Last updated | 2026-12-29 |
 | License | MIT (proposed) |
@@ -166,7 +166,7 @@ One code base serves every model. Only the build, the system paths and the insta
 
 | Model | Processor build | SSH access | Status |
 |---|---|---|---|
-| Paper Pro | ARM64 | Developer mode | First target, not yet tested |
+| Paper Pro | ARM64 | Developer mode | First target; export and restore tested by hand |
 | Paper Pro Move | ARM64 | Developer mode | Planned |
 | Paper Pure | ARM64 | Developer mode | Planned |
 | reMarkable 2 | ARMv7 | Available without developer mode | Planned |
@@ -561,7 +561,7 @@ Vellum asks that a [person, not an AI agent, open and write](https://github.com/
 
 ## 13. Assumptions to verify
 
-None of these has been tested on a tablet or a live Google account for this project.
+Only the assumptions listed under the table have been tested. The rest are still open.
 
 | ID | Assumption | Milestone |
 |---|---|---|
@@ -576,6 +576,8 @@ None of these has been tested on a tablet or a live Google account for this proj
 | A9 | All models use the same document folder and metadata format | M3 |
 | A10 | The limits suit older tablets, especially the reMarkable 1 | M3 |
 | A11 | Uploading an archive creates a new document, even if the original is still on the tablet | M0 |
+
+**Confirmed on a Paper Pro with system 3.29.1.0, on 2026-12-29:** A1 and A11, with a one-page handwritten notebook. See the [proof of concept](proof-of-concept.md). PDFs, EPUBs and other models have not been tested.
 
 If A1 fails, the format must be solved before anything else. If A2 fails, the project must decide openly whether full Drive access is acceptable.
 
