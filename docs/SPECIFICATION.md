@@ -597,6 +597,8 @@ Only the assumptions listed under the table have been tested. The rest are still
 
 **Confirmed on a Paper Pro with system 3.29.1.0, on 2026-12-29:** A1 and A11, with a one-page handwritten notebook. See the [proof of concept](proof-of-concept.md). PDFs, EPUBs and other models have not been tested.
 
+**Partly confirmed on 2026-12-29:** A2. A receiver installed by hand in a personal Google account paired, saved, updated and moved a file with only the `drive.file` permission. A copied project has not been tested.
+
 If A1 fails, the format must be solved before anything else. If A2 fails, the project must decide openly whether full Drive access is acceptable.
 
 ## 14. Decision log
