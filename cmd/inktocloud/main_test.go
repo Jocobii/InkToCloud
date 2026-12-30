@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"testing/fstest"
@@ -34,7 +35,7 @@ func TestRunExport(t *testing.T) {
 	var stdout, stderr bytes.Buffer
 	args := []string{"export", "--name", "Diary", "--source", notesFolder(t)}
 
-	if code := run(t.Context(), args, &stdout, &stderr); code != exitOK {
+	if code := run(t.Context(), args, console{out: &stdout, err: &stderr}); code != exitOK {
 		t.Fatalf("run() = %d, want %d; stderr: %s", code, exitOK, stderr.String())
 	}
 
@@ -52,25 +53,33 @@ func TestRunExport(t *testing.T) {
 
 func TestRunErrors(t *testing.T) {
 	dir := notesFolder(t)
+	missing := filepath.Join(t.TempDir(), "config.json")
 	tests := []struct {
 		name     string
 		args     []string
+		input    string
 		wantCode int
 		wantText string
 	}{
-		{"no command", nil, exitUsage, "missing command"},
-		{"unknown command", []string{"erase"}, exitUsage, "unknown command"},
-		{"unknown flag", []string{"export", "--all"}, exitUsage, "not defined"},
-		{"no name", []string{"export"}, exitUsage, "--name is required"},
-		{"no such document", []string{"export", "--name", "diary", "--source", dir}, exitFailed, "no document"},
-		{"repeated name", []string{"export", "--name", "Twin", "--source", dir}, exitFailed, "2 documents"},
-		{"no such folder", []string{"export", "--name", "Diary", "--source", dir + "/missing"}, exitFailed, "open notes folder"},
+		{"no command", nil, "", exitUsage, "missing command"},
+		{"unknown command", []string{"erase"}, "", exitUsage, "unknown command"},
+		{"unknown flag", []string{"export", "--all"}, "", exitUsage, "not defined"},
+		{"name without quotes", []string{"export", "--name", "My", "diary"}, "", exitUsage, `unexpected argument "diary"`},
+		{"export without name", []string{"export"}, "", exitUsage, "--name is required"},
+		{"no such document", []string{"export", "--name", "diary", "--source", dir}, "", exitFailed, "no document"},
+		{"repeated name", []string{"export", "--name", "Twin", "--source", dir}, "", exitFailed, "2 documents"},
+		{"no such folder", []string{"export", "--name", "Diary", "--source", dir + "/missing"}, "", exitFailed, "open notes folder"},
+		{"run without name", []string{"run"}, "", exitUsage, "--only is required"},
+		{"not connected", []string{"run", "--only", "Diary", "--config", missing}, "", exitFailed, "not connected"},
+		{"wrong address", []string{"connect", "--config", missing}, "https://example.com\n", exitFailed, "not a web app URL"},
+		{"no address", []string{"connect", "--config", missing}, "", exitFailed, "not a web app URL"},
 	}
 
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			var stdout, stderr bytes.Buffer
-			if code := run(t.Context(), tt.args, &stdout, &stderr); code != tt.wantCode {
+			c := console{in: strings.NewReader(tt.input), out: &stdout, err: &stderr}
+			if code := run(t.Context(), tt.args, c); code != tt.wantCode {
 				t.Errorf("run() = %d, want %d", code, tt.wantCode)
 			}
 			if !strings.Contains(stderr.String(), tt.wantText) {
@@ -83,9 +92,19 @@ func TestRunErrors(t *testing.T) {
 	}
 }
 
+func TestNewKey(t *testing.T) {
+	first, second := newKey(), newKey()
+	if len(first) != 64 {
+		t.Errorf("key has %d characters, want 64", len(first))
+	}
+	if first == second {
+		t.Error("two keys are the same")
+	}
+}
+
 func TestRunHelp(t *testing.T) {
 	var stdout, stderr bytes.Buffer
-	if code := run(t.Context(), []string{"--help"}, &stdout, &stderr); code != exitOK {
+	if code := run(t.Context(), []string{"--help"}, console{out: &stdout, err: &stderr}); code != exitOK {
 		t.Errorf("run() = %d, want %d", code, exitOK)
 	}
 	if !strings.Contains(stdout.String(), "Usage:") {
