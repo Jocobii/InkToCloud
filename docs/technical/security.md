@@ -13,7 +13,7 @@
 
 | Threat | Protection | Remaining risk |
 |---|---|---|
-| The key is stolen | It can only send, move and retire; replacing it in Google revokes it | An attacker could upload junk or overwrite a backup; Drive keeps old versions only for a limited time |
+| The key is stolen | It can only send, move and retire; replacing it in Google revokes it | An attacker could upload junk, fill the Drive storage or replace backups. One replaced version per document and day is kept for good, up to 200, so at most the last day of changes can be lost |
 | The tablet is lost | No Google credentials are stored on it | Root access or developer mode weakens protection of the notes themselves |
 | A bug tries to change notes | The system mounts everything read-only for the agent, except its own folder | A fault in the operating system itself |
 | Someone else pairs first | Pairing opens only by the owner, for 30 minutes and one tablet; the owner's tablet reports it closed | Junk could arrive until the owner runs `setup` or `disconnectTablet` |

@@ -12,6 +12,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com), and versions 
 - Automatic backups until the tablet restarts, with read-only access to the notes and limited memory
 - Record battery, memory and processor use for comparison
 - Export one document to a file
+- Keep one replaced version of each document per day, so that a damaged notebook or a stolen key cannot erase the good ones
 
 ### Fixed
 

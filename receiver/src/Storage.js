@@ -9,7 +9,11 @@ const RETIRED_FOLDER_NAME = 'No longer on tablet';
 
 const FOLDER_TYPE = 'application/vnd.google-apps.folder';
 const ARCHIVE_TYPE = 'application/zip';
-const FILE_FIELDS = 'id,name,parents,trashed,sha256Checksum';
+const FILE_FIELDS = 'id,name,parents,trashed,sha256Checksum,headRevisionId,appProperties';
+
+// How often the version about to be replaced is kept for good. Google allows
+// 200 of them per file, so keeping every version would use them up too soon.
+const KEEP_VERSION_EVERY_MS = 24 * 60 * 60 * 1000;
 
 /** @typedef {GoogleAppsScript.Drive_v3.Drive.V3.Schema.File} DriveFile */
 
@@ -32,7 +36,7 @@ function putDocument_(document, archive) {
 
   const folderId = editableFolder_(document.path);
   const name = fileName_(document, folderId, existing);
-  const metadata = { name };
+  const metadata = { name, ...(existing ? keepVersion_(existing) : {}) };
   const blob = Utilities.newBlob(bytes, ARCHIVE_TYPE, name);
 
   const saved = existing
@@ -48,6 +52,34 @@ function putDocument_(document, archive) {
     throw new RequestError('drive_error', true);
   }
   return receipt_(document, archive);
+}
+
+/**
+ * Asks Drive to never delete the current version of a file, at most once a day.
+ * A damaged notebook or a stolen key can then replace a backup, but not erase
+ * its history. Returns what must be saved with the next version.
+ *
+ * @param {DriveFile} file
+ * @returns {{ appProperties?: { keptAt: string } }}
+ */
+function keepVersion_(file) {
+  const keptAt = Number((file.appProperties && file.appProperties.keptAt) || 0);
+  if (Date.now() - keptAt < KEEP_VERSION_EVERY_MS) {
+    return {};
+  }
+  try {
+    Drive.Revisions.update({ keepForever: true }, file.id, file.headRevisionId);
+  } catch (error) {
+    const code = errorCode_(error);
+    if (code < 400 || code >= 500 || code === 429) {
+      throw error;
+    }
+    // Drive refuses, for example because 200 versions are already kept. Those
+    // stay, and new backups must not stop.
+    console.error('An older version could not be kept: %s', code);
+    return {};
+  }
+  return { appProperties: { keptAt: String(Date.now()) } };
 }
 
 /**
@@ -260,7 +292,7 @@ function recall_(property) {
     const file = Drive.Files.get(driveId, { fields: FILE_FIELDS });
     return file.trashed ? null : file;
   } catch (error) {
-    if (isNotFound_(error)) {
+    if (errorCode_(error) === 404) {
       return null;
     }
     throw error;
@@ -269,8 +301,8 @@ function recall_(property) {
 
 /**
  * @param {any} error
- * @returns {boolean}
+ * @returns {number} The HTTP status, or 0 if Drive did not give one.
  */
-function isNotFound_(error) {
-  return Boolean(error && error.details && error.details.code === 404);
+function errorCode_(error) {
+  return Number((error && error.details && error.details.code) || 0);
 }

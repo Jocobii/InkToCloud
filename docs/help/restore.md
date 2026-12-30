@@ -24,4 +24,6 @@ You download the copy from Drive and put it on the tablet. It should appear as a
 
 ## An older version
 
-Drive keeps previous versions of a file for a limited time. Right-click the file and look for **Manage versions**.
+If a notebook was damaged or replaced by mistake, right-click its file in Drive, look for **Manage versions** and download an earlier one.
+
+InkToCloud asks Drive to keep one replaced version for each day with changes, up to 200 per notebook. Drive deletes the others after about 30 days, or sooner if there are many. The kept versions use space in your Drive.

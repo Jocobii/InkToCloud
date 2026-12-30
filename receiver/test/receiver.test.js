@@ -266,3 +266,46 @@ test('a backup the owner replaced by hand is saved again', () => {
   assert.equal(receiver.post(put()).ok, true);
   assert.equal(file.content.toString(), 'ink');
 });
+
+test('one replaced version a day is kept for good', () => {
+  const receiver = pairedReceiver();
+  receiver.post(put({}, 'monday'));
+  receiver.post(put({}, 'monday, edited'));
+  receiver.post(put({}, 'monday, edited again'));
+  assert.deepEqual(receiver.drive.keptVersions(), ['monday']);
+
+  receiver.state.now += 24 * 60 * MINUTE;
+  receiver.post(put({}, 'tuesday'));
+  assert.deepEqual(receiver.drive.keptVersions(), ['monday', 'monday, edited again']);
+});
+
+test('a stolen key cannot erase the last good version', () => {
+  const receiver = pairedReceiver();
+  receiver.post(put({}, 'good'));
+  receiver.state.now += 24 * 60 * MINUTE;
+
+  for (let i = 0; i < 150; i += 1) {
+    receiver.post(put({}, `junk ${i}`));
+  }
+
+  assert.deepEqual(receiver.drive.keptVersions(), ['good']);
+});
+
+test('backups continue when Drive cannot keep more versions', () => {
+  const receiver = pairedReceiver();
+  receiver.post(put({}, 'first'));
+  receiver.drive.revisionFailure = Object.assign(new Error('Limit'), { details: { code: 403 } });
+
+  assert.equal(receiver.post(put({}, 'second')).ok, true);
+  assert.ok(receiver.state.logs.join().includes('could not be kept'));
+});
+
+test('nothing is replaced if keeping the old version fails for a moment', () => {
+  const receiver = pairedReceiver();
+  receiver.post(put({}, 'first'));
+  receiver.drive.revisionFailure = Object.assign(new Error('Busy'), { details: { code: 503 } });
+
+  assert.deepEqual(receiver.post(put({}, 'second')), failure('drive_error', true));
+  const [file] = [...receiver.drive.items.values()].filter((item) => item.content);
+  assert.equal(file.content.toString(), 'first');
+});

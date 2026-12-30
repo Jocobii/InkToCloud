@@ -28,7 +28,8 @@ These parts pass automated tests on a computer. They have **not** run on a table
 - Uploading an edited notebook during an automatic run
 - Stopping at 35 MB while packaging a very large document
 - Uploading everything after connecting to a different receiver
-- Detecting an incomplete file in Drive. This also needs a test in a real Google account
+- Detecting an incomplete file in Drive
+- Keeping one replaced version a day in Drive. This also needs a test in a real Google account
 - Repeated automatic runs over several hours or days
 - Renamed, moved and deleted documents
 - The processor limit

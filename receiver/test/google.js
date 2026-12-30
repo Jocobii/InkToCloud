@@ -14,12 +14,33 @@ class FakeDrive {
     this.failure = null;
     /** Stores incomplete files, as a fault in Drive would. */
     this.damage = false;
+    this.revisions = new Map();
+    this.revisionFailure = null;
+    this.Revisions = {
+      update: (metadata, fileId, revisionId) => {
+        if (this.revisionFailure) {
+          throw this.revisionFailure;
+        }
+        const revision = this.revisions.get(revisionId);
+        if (revision?.fileId !== fileId) {
+          throw Object.assign(new Error('Revision not found'), { details: { code: 404 } });
+        }
+        Object.assign(revision, metadata);
+      },
+    };
     this.Files = {
       create: (metadata, blob, options) => this.#create(metadata, blob, options),
       update: (metadata, id, blob, options) => this.#update(metadata, id, blob, options),
       get: (id) => ({ ...this.#find(id) }),
       list: ({ q }) => ({ files: this.#search(q) }),
     };
+  }
+
+  /** The content of every version that Drive must never delete. */
+  keptVersions() {
+    return [...this.revisions.values()]
+      .filter((revision) => revision.keepForever)
+      .map((revision) => revision.content.toString());
   }
 
   /** Every visible file as "Folder/Subfolder/file". */
@@ -44,7 +65,9 @@ class FakeDrive {
 
   #update(metadata, id, blob, options) {
     this.#maybeFail();
-    const item = Object.assign(this.#find(id), metadata);
+    const item = this.#find(id);
+    const appProperties = { ...item.appProperties, ...metadata.appProperties };
+    Object.assign(item, metadata, { appProperties });
     if (options.addParents) {
       const removed = (options.removeParents ?? '').split(',');
       item.parents = [...item.parents.filter((p) => !removed.includes(p)), options.addParents];
@@ -57,6 +80,8 @@ class FakeDrive {
     if (blob) {
       this.uploads += 1;
       item.content = this.damage ? blob.bytes.subarray(1) : blob.bytes;
+      item.headRevisionId = `revision-${this.revisions.size + 1}`;
+      this.revisions.set(item.headRevisionId, { fileId: item.id, content: item.content });
       item.sha256Checksum = createHash('sha256').update(item.content).digest('hex');
     }
   }
@@ -93,7 +118,7 @@ const signed = (buffer) => [...buffer].map((byte) => (byte > 127 ? byte - 256 : 
 export function startReceiver() {
   const properties = new Map();
   const drive = new FakeDrive();
-  const state = { now: 1_000_000, locked: false, logs: [] };
+  const state = { now: Date.parse('2026-12-30T08:00:00Z'), locked: false, logs: [] };
   const log = (...args) => state.logs.push(args.join(' '));
 
   const context = vm.createContext({

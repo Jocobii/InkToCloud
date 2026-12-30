@@ -277,6 +277,7 @@ InkToCloud/
 - Renaming a folder on the tablet creates the new folder and moves its documents. The old folder stays empty in Drive, because the receiver deletes nothing.
 - It must use a script lock, so two requests cannot create the same folder twice.
 - It must not offer any action that reads or permanently deletes backups.
+- Before replacing a file, it must ask Drive to keep the current version for good, at most once every 24 hours per document. Google allows 200 kept versions per file. After that, backups continue and the kept versions stay.
 - Repeating a request must be safe. The same document and hash give the same result.
 
 ### Google limits
