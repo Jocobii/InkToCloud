@@ -1,0 +1,20 @@
+# Build output
+/dist/
+*.test
+*.out
+
+# Notebooks may contain private information
+*.rmdoc
+!/testdata/**/*.rmdoc
+
+# Local settings and secrets
+.env
+.env.*
+config.json
+.clasp.json
+.clasprc.json
+
+# Editors and operating systems
+.DS_Store
+.idea/
+.vscode/
