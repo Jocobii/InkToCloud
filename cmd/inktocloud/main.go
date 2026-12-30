@@ -1,6 +1,6 @@
 // Command inktocloud backs up reMarkable documents.
 //
-// It is in development. docs/SPECIFICATION.md describes the design.
+// It is in development. docs/technical describes the design.
 package main
 
 import (
@@ -14,7 +14,7 @@ import (
 	"syscall"
 )
 
-// Exit codes. docs/SPECIFICATION.md describes them.
+// Exit codes. docs/technical/architecture.md describes them.
 const (
 	exitOK         = 0
 	exitFailed     = 1

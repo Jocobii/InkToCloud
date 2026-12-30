@@ -14,7 +14,7 @@ import (
 	"github.com/Jocobii/InkToCloud/internal/store"
 )
 
-// Limits for automatic runs. docs/SPECIFICATION.md explains them.
+// Limits for automatic runs. docs/technical/architecture.md explains them.
 const (
 	minBattery        = 30 // Percent.
 	quietTime         = 2 * time.Minute

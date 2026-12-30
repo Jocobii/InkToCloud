@@ -1,37 +1,91 @@
 # InkToCloud
 
-Automatic, editable backups from your reMarkable tablet to your own cloud. Unofficial.
+**Back up your reMarkable notebooks to your own Google Drive, and get them back still editable.**
 
 > [!WARNING]
-> **In development. Do not install it yet.** There is no release. Every test on real hardware was made on **one Paper Pro with system version 3.29.1.0**, where a small notebook was restored and a library of 15 documents was uploaded. A trial of automatic backup has just started. See [what has been tested](docs/testing.md).
+> **In development. There is no release yet.**
+>
+> - You use InkToCloud **at your own risk**. It comes without warranty.
+> - It has only been tested on **one Paper Pro with system version 3.29.1.0**.
+> - It must not be your only backup.
+> - It is not made or approved by reMarkable or Google.
 
-## What it will do
+## What it does
 
-- Back up notebooks in their original `.rmdoc` format, so they can be restored and edited
-- Send them from the tablet to your own Google Drive over Wi-Fi
-- Keep the same folders you see on the tablet
-- Never change your notes or delete a backup
+You write on your tablet as usual. InkToCloud notices what changed and saves a copy in your Google Drive, over Wi-Fi.
 
-It will use neither the reMarkable cloud nor a server run by this project.
+- **Editable copies.** If you lose a notebook or reset your tablet, you can put it back and keep writing in it. A PDF cannot do that.
+- **The same folders** you see on your tablet.
+- **Only what changed** is sent.
+- **It never deletes a backup,** even if you delete the notebook.
+- **It does not use the reMarkable cloud,** and it is free.
 
-## How it will work
+It does not make PDFs yet, so you cannot read the copies on your phone. It also does not bring files from Drive to the tablet by itself.
+
+## How it works
+
+```mermaid
+flowchart LR
+    A["Your reMarkable"] -->|"Wi-Fi"| B["A small helper in<br/>your Google account"] --> C["Your Google Drive"]
+```
 
 1. A small program on the tablet finds the notebooks that changed.
-2. It packages them and sends them to a receiver in your Google account.
-3. The receiver checks each file and saves it to your Drive.
+2. It sends them to a small helper that lives in **your** Google account.
+3. The helper saves them in a Drive folder called **InkToCloud**.
 
-See the [technical specification](docs/SPECIFICATION.md) for the design, security model and roadmap.
+There is no InkToCloud server. The people who make InkToCloud never receive your notes.
 
-## Supported tablets
+## Is it for me?
 
-None yet. The Paper Pro is the first target, and 3.29.1.0 is the only system version tried so far. The design covers the other models, and each will be enabled only after it passes tests on a real device.
+| Your tablet | Can I use it? |
+|---|---|
+| Paper Pro with system version 3.29.1.0 | Yes, for testing |
+| Paper Pro with another version | Not tested yet |
+| Paper Pro Move or Paper Pure | Not tested yet |
+| reMarkable 1 or 2 | Not tested yet |
 
-## Disclaimer
+You also need a Google account and a computer for the setup. A Mac is not required, but the guides have only been tested on one. On Linux the same commands should work. On Windows some of them are different, and that guide is not written yet.
 
-InkToCloud is an independent project. It is not affiliated with or endorsed by reMarkable AS or Google.
+After the setup, backups do not need the computer.
 
-It comes without warranty. You are responsible for your device, accounts and data. Newer tablets need developer mode, which reduces security and [erases the tablet](https://remarkable.guide/tech/developer-mode.html) when turned on. Do not use InkToCloud as your only copy of important information.
+**Important:** a Paper Pro must be in *developer mode*. Turning it on **erases the tablet** and makes it less secure. If that worries you, wait: InkToCloud is not ready for everyone yet.
 
-## License
+## Set it up
 
-[MIT](LICENSE)
+Follow these in order:
+
+1. [Before you start](docs/setup/1-before-you-start.md): what you need and what could go wrong
+2. [Prepare Google Drive](docs/setup/2-google-drive.md)
+3. [Prepare the tablet](docs/setup/3-tablet.md)
+4. [Make your first backup](docs/setup/4-first-backup.md), and check that you can restore it
+
+## Common questions
+
+**Can anyone else read my notes?**
+Your notes go from your tablet to your Google account, and nobody else is in between. Google stores them like any other file in your Drive. They are not locked with a separate password.
+
+**Can it damage my tablet or my notes?**
+It only reads your notes. For automatic backups, the tablet itself blocks the program from changing them. Still, no software is free of risk, so make another backup first.
+
+**Does it use a lot of battery?**
+We do not know yet. The tests are in progress. It works for a moment every 15 minutes while the tablet is awake, and it never wakes it up.
+
+**What happens if I restart the tablet?**
+Automatic backups stop, and you have to turn them on again. This will change in a later version.
+
+**What if I lose my tablet?**
+You can block it from Google. Nobody can open your Google account with what is stored on the tablet. See [If the tablet is lost](docs/help/uninstall.md#if-the-tablet-is-lost).
+
+**How do I remove it?**
+See [Turn it off or remove it](docs/help/uninstall.md). Your backups stay in Drive.
+
+## Need help?
+
+- [Get a notebook back](docs/help/restore.md)
+- [Something does not work](docs/help/troubleshooting.md)
+
+## For the curious
+
+Want to know how it is built and why? Start with the [technical documentation](docs/technical/README.md). To help, read [how to contribute](CONTRIBUTING.md). To report a security problem, read the [security policy](SECURITY.md).
+
+InkToCloud is free software under the [MIT license](LICENSE).

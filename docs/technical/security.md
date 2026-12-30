@@ -1,0 +1,72 @@
+# Security
+
+[Technical documentation](README.md)
+
+## Principles
+
+- Least privilege on both sides
+- No secret in the repository, logs, URLs or command history
+- No telemetry
+- A failure means "no backup was made", never "notes were changed"
+
+## Threats
+
+| Threat | Protection | Remaining risk |
+|---|---|---|
+| The key is stolen | It can only send, move and retire; replacing it in Google revokes it | An attacker could upload junk or overwrite a backup; Drive keeps old versions only for a limited time |
+| The tablet is lost | No Google credentials are stored on it | Root access or developer mode weakens protection of the notes themselves |
+| A bug tries to change notes | The system mounts everything read-only for the agent, except its own folder | A fault in the operating system itself |
+| Someone else pairs first | Pairing opens only by the owner, for 30 minutes and one tablet; the owner's tablet reports it closed | Junk could arrive until the owner runs `setup` or `disconnectTablet` |
+| Someone guesses requests | Key of at least 256 random bits | None significant |
+| A malicious release | Planned: reviewed changes, checksums and signed build provenance | The owner must install from the official source |
+| The Google account is breached | Recommend two-step verification | Backups are not end-to-end encrypted in v1 |
+
+## Service sandbox
+
+```ini
+[Service]
+Type=oneshot
+ExecStart=/home/root/inktocloud run --auto
+SuccessExitStatus=3
+UMask=0077
+Environment=GOMEMLIMIT=48MiB
+MemoryMax=64M
+CPUQuota=20%
+Nice=19
+IOSchedulingClass=idle
+TimeoutStartSec=10min
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=read-only
+ReadWritePaths=/home/root/.local/share/inktocloud
+InaccessiblePaths=-/home/root/.config/remarkable
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+```
+
+```ini
+[Timer]
+OnBootSec=5min
+OnUnitInactiveSec=15min
+WakeSystem=false
+```
+
+During the trial, these units live in `/run/systemd/system`, which the system empties when it restarts. A permanent timer comes with M2.
+
+The agent does not trust that the sandbox works. Before starting the timer, and again on every automatic run, it checks that it cannot write to the notes folder and that its memory is limited. Otherwise it refuses to work.
+
+Boot must not depend on this service. The agent must not change the notes app, the bootloader, the display or XOVI.
+
+## Google permission
+
+The receiver requests only `drive.file`, which Google describes as access to [files the app creates or the user opens with it](https://developers.google.com/workspace/drive/api/guides/api-specific-auth). It uses the advanced Drive service, because `DriveApp` needs full Drive access.
+
+The web app is deployed to run as the owner and accept requests from anyone. "Anyone" can reach the address, but only the key allows an action. The receiver stores a hash of the key, not the key itself.
+
+## Logs
+
+Logs may contain a short document ID, sizes, durations and error codes. They must not contain names, paths, keys or the receiver URL.
+
+## Reporting
+
+`SECURITY.md` must give a private channel. Vulnerabilities must not be reported in public issues.

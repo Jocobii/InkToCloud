@@ -1,5 +1,5 @@
 // Checks requests and turns results and failures into answers.
-// The protocol is described in docs/SPECIFICATION.md.
+// The protocol is described in docs/technical/protocol.md.
 
 const PROTOCOL_VERSION = 1;
 const MAX_ARCHIVE_BYTES = 35 * 1024 * 1024;

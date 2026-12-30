@@ -1,0 +1,14 @@
+# Changelog
+
+The format follows [Keep a Changelog](https://keepachangelog.com), and versions will follow [Semantic Versioning](https://semver.org).
+
+## Unreleased
+
+### Added
+
+- Back up documents from the tablet to Google Drive in their original, editable format
+- Send only what changed, and keep the tablet's folders
+- Follow renamed, moved and deleted documents without deleting any backup
+- Automatic backups until the tablet restarts, with read-only access to the notes and limited memory
+- Record battery, memory and processor use for comparison
+- Export one document to a file

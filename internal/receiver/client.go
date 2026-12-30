@@ -1,5 +1,5 @@
 // Package receiver sends backups to the InkToCloud web app in the owner's
-// Google account. docs/SPECIFICATION.md describes the protocol.
+// Google account. docs/technical/protocol.md describes the protocol.
 package receiver
 
 import (
