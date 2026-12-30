@@ -240,3 +240,29 @@ test('a Drive failure can be retried and reveals nothing private', () => {
   receiver.drive.failure = null;
   assert.equal(receiver.post(put()).ok, true);
 });
+
+test('an incomplete file in Drive is reported and then replaced', () => {
+  const receiver = pairedReceiver();
+  receiver.drive.damage = true;
+  assert.deepEqual(receiver.post(put()), failure('drive_error', true));
+  assert.deepEqual(receiver.post(put()), failure('drive_error', true));
+
+  receiver.drive.damage = false;
+  assert.equal(receiver.post(put()).ok, true);
+
+  const files = [...receiver.drive.items.values()].filter((item) => item.content);
+  assert.deepEqual(
+    files.map((file) => file.content.toString()),
+    ['ink'],
+  );
+});
+
+test('a backup the owner replaced by hand is saved again', () => {
+  const receiver = pairedReceiver();
+  receiver.post(put());
+  const [file] = [...receiver.drive.items.values()].filter((item) => item.content);
+  receiver.drive.Files.update({}, file.id, { bytes: Buffer.from('other') }, {});
+
+  assert.equal(receiver.post(put()).ok, true);
+  assert.equal(file.content.toString(), 'ink');
+});

@@ -12,6 +12,8 @@ class FakeDrive {
     this.items = new Map();
     this.uploads = 0;
     this.failure = null;
+    /** Stores incomplete files, as a fault in Drive would. */
+    this.damage = false;
     this.Files = {
       create: (metadata, blob, options) => this.#create(metadata, blob, options),
       update: (metadata, id, blob, options) => this.#update(metadata, id, blob, options),
@@ -54,8 +56,8 @@ class FakeDrive {
   #upload(item, blob) {
     if (blob) {
       this.uploads += 1;
-      item.content = blob.bytes;
-      item.size = String(blob.bytes.length);
+      item.content = this.damage ? blob.bytes.subarray(1) : blob.bytes;
+      item.sha256Checksum = createHash('sha256').update(item.content).digest('hex');
     }
   }
 

@@ -123,7 +123,7 @@ func TestClientPutErrors(t *testing.T) {
 
 	t.Run("too large", func(t *testing.T) {
 		client := NewClient("http://127.0.0.1:0", "key", http.DefaultClient)
-		err := client.Put(t.Context(), emotions, backup.Archive{Size: maxArchiveBytes + 1})
+		err := client.Put(t.Context(), emotions, backup.Archive{Size: backup.MaxArchiveSize + 1})
 		if !errors.Is(err, backup.ErrTooLarge) {
 			t.Errorf("Put() error = %v, want %v", err, backup.ErrTooLarge)
 		}

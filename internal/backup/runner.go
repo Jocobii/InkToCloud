@@ -17,6 +17,10 @@ import (
 // maxFailuresInARow stops a run when the destination keeps failing.
 const maxFailuresInARow = 3
 
+// MaxArchiveSize is the largest archive that is backed up, in bytes. The
+// receiver has the same limit.
+const MaxArchiveSize = 35 << 20
+
 // Source reads documents from the tablet.
 type Source interface {
 	// List returns every document that is not deleted.
@@ -80,6 +84,7 @@ type Runner struct {
 	tempDir     string
 	logger      *slog.Logger
 	now         func() time.Time
+	maxArchive  int64
 }
 
 // NewRunner returns a Runner that keeps unfinished archives in tempDir.
@@ -91,6 +96,7 @@ func NewRunner(source Source, destination Destination, store StateStore, tempDir
 		tempDir:     tempDir,
 		logger:      logger,
 		now:         time.Now,
+		maxArchive:  MaxArchiveSize,
 	}
 }
 
@@ -217,7 +223,8 @@ func (r *run) move(ctx context.Context, doc Document, record Record) error {
 // upload packages doc and stores it, unless the content is the same as before.
 //
 // The archive goes to a temporary file first. An incomplete or outdated copy is
-// therefore never sent, and large documents do not fill the memory.
+// therefore never sent, and large documents do not fill the memory. Writing
+// stops at the size limit, so they do not fill the storage either.
 func (r *run) upload(ctx context.Context, doc Document, record Record) (err error) {
 	file, err := os.CreateTemp(r.tempDir, "archive-*")
 	if err != nil {
@@ -228,7 +235,12 @@ func (r *run) upload(ctx context.Context, doc Document, record Record) (err erro
 	}()
 
 	digest := sha256.New()
-	if err := r.source.Package(ctx, doc, io.MultiWriter(file, digest)); err != nil {
+	limited := &limitedWriter{w: io.MultiWriter(file, digest), left: r.maxArchive}
+	err = r.source.Package(ctx, doc, limited)
+	if errors.Is(err, ErrTooLarge) {
+		return r.skipTooLarge(doc)
+	}
+	if err != nil {
 		return err
 	}
 	size, err := file.Seek(0, io.SeekCurrent)
@@ -247,11 +259,7 @@ func (r *run) upload(ctx context.Context, doc Document, record Record) (err erro
 		SHA256:  hash,
 	})
 	if errors.Is(err, ErrTooLarge) {
-		r.report.TooLarge++
-		r.logger.Warn("document is too large to back up", "id", doc.ID.Short(), "bytes", size)
-		record := newRecord(doc, "")
-		record.TooLarge = true
-		return r.save(doc.ID, record)
+		return r.skipTooLarge(doc)
 	}
 	if err != nil {
 		return fmt.Errorf("store document: %w", err)
@@ -259,6 +267,30 @@ func (r *run) upload(ctx context.Context, doc Document, record Record) (err erro
 	r.report.Uploaded++
 	r.report.Bytes += size
 	return r.remember(doc, hash)
+}
+
+// skipTooLarge remembers doc, so it is not packaged again until it changes.
+func (r *run) skipTooLarge(doc Document) error {
+	r.report.TooLarge++
+	r.logger.Warn("document is too large to back up", "id", doc.ID.Short())
+	record := newRecord(doc, "")
+	record.TooLarge = true
+	return r.save(doc.ID, record)
+}
+
+// limitedWriter fails with ErrTooLarge instead of writing more than left bytes.
+type limitedWriter struct {
+	w    io.Writer
+	left int64
+}
+
+func (l *limitedWriter) Write(p []byte) (int, error) {
+	if int64(len(p)) > l.left {
+		return 0, ErrTooLarge
+	}
+	n, err := l.w.Write(p)
+	l.left -= int64(n)
+	return n, err
 }
 
 // retireMissing sets aside the backups of documents that left the tablet.

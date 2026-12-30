@@ -202,8 +202,8 @@ These are starting values. Measurements on a real tablet may change them.
 | Processor | 20% of one core, lowest priority | `CPUQuota`, `Nice` |
 | Disk activity | Idle priority | `IOSchedulingClass` |
 | Run time | No new document after 4 minutes; 10 minutes at most | Agent, `TimeoutStartSec` |
-| Free space | Keep at least 500 MB free | Agent check before packaging |
-| Upload size | 35 MB per document | Agent and receiver |
+| Free space | At least 500 MB free to start a run, and only one temporary archive of up to 35 MB at a time | Agent |
+| Upload size | 35 MB per document. Writing the archive stops at that size | Agent and receiver |
 
 Archives are streamed to disk and from disk to the network. They must not be loaded whole into memory. Temporary files go in the agent's data folder, because `/tmp` may be stored in memory.
 
@@ -242,11 +242,11 @@ Exit codes: `0` success, `1` some documents failed, `2` invalid use or configura
 | Path | Content | Mode |
 |---|---|---|
 | `/home/root/.config/inktocloud/config.json` | Receiver URL, key and settings | `0600` |
-| `/home/root/.local/share/inktocloud/state.json` | Confirmed versions | `0600` |
+| `/home/root/.local/share/inktocloud/state.json` | Versions confirmed by one receiver | `0600` |
 | `/home/root/.local/share/inktocloud/tmp/` | Temporary archives | `0700` |
 | `/home/root/.local/share/inktocloud/measurements.csv` | Battery, memory and processor use, only if requested | `0600` |
 
-State is written to a temporary file and then renamed, so a power loss cannot leave it half written. If state is lost, the agent uploads everything again and the receiver updates the existing files.
+State is written to a temporary file and then renamed, so a power loss cannot leave it half written. If state is lost, the agent uploads everything again and the receiver updates the existing files. State also keeps a hash of the receiver URL. If the tablet is connected to another receiver, the old state is ignored and everything is uploaded.
 
 ## Drive receiver
 
@@ -272,7 +272,7 @@ InkToCloud/
 ### Rules
 
 - It must reject a request before decoding any document if the key is wrong.
-- It must check size and SHA-256 before writing to Drive.
+- It must check size and SHA-256 before writing to Drive. Afterwards it must compare the SHA-256 that Drive calculated from the stored file, and only then confirm.
 - It must link each document ID to one Drive file ID, so renames do not create duplicates. Script properties hold these links. Google allows 500 KB in total, enough for several thousand documents.
 - Renaming a folder on the tablet creates the new folder and moves its documents. The old folder stays empty in Drive, because the receiver deletes nothing.
 - It must use a script lock, so two requests cannot create the same folder twice.

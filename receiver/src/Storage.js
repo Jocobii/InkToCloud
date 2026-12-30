@@ -9,7 +9,7 @@ const RETIRED_FOLDER_NAME = 'No longer on tablet';
 
 const FOLDER_TYPE = 'application/vnd.google-apps.folder';
 const ARCHIVE_TYPE = 'application/zip';
-const FILE_FIELDS = 'id,name,parents,size,trashed,appProperties';
+const FILE_FIELDS = 'id,name,parents,trashed,sha256Checksum';
 
 /** @typedef {GoogleAppsScript.Drive_v3.Drive.V3.Schema.File} DriveFile */
 
@@ -25,14 +25,14 @@ function putDocument_(document, archive) {
   const existing = findDocument_(document.id);
 
   // The tablet asks again if it missed the answer. Nothing needs to be saved.
-  if (existing && savedHash_(existing) === archive.sha256) {
+  if (existing && existing.sha256Checksum === archive.sha256) {
     place_(existing, document, editableFolder_(document.path));
     return receipt_(document, archive);
   }
 
   const folderId = editableFolder_(document.path);
   const name = fileName_(document, folderId, existing);
-  const metadata = { name, appProperties: { sha256: archive.sha256 } };
+  const metadata = { name };
   const blob = Utilities.newBlob(bytes, ARCHIVE_TYPE, name);
 
   const saved = existing
@@ -43,7 +43,8 @@ function putDocument_(document, archive) {
     : Drive.Files.create({ ...metadata, parents: [folderId] }, blob, { fields: FILE_FIELDS });
 
   remember_(documentProperty_(document.id), saved.id);
-  if (Number(saved.size) !== archive.size) {
+  // Drive calculates this from what it stored, so it reveals an incomplete file.
+  if (saved.sha256Checksum !== archive.sha256) {
     throw new RequestError('drive_error', true);
   }
   return receipt_(document, archive);
@@ -95,14 +96,6 @@ function decode_(archive) {
  */
 function receipt_(document, archive) {
   return { id: document.id, size: archive.size, sha256: archive.sha256 };
-}
-
-/**
- * @param {DriveFile} file
- * @returns {string | undefined}
- */
-function savedHash_(file) {
-  return file.appProperties ? file.appProperties.sha256 : undefined;
 }
 
 /**

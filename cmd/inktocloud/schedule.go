@@ -32,10 +32,7 @@ func startSchedule(ctx context.Context, args []string, c console) error {
 		return fmt.Errorf("%w: add --until-restart; a permanent schedule is not available yet", errUsage)
 	}
 
-	if _, err := config.Load(config.DefaultPath); err != nil {
-		if errors.Is(err, fs.ErrNotExist) {
-			return errors.New("this tablet is not connected; run inktocloud connect")
-		}
+	if _, err := loadSettings(config.DefaultPath); err != nil {
 		return err
 	}
 	if err := os.MkdirAll(defaultDataDir, 0o700); err != nil {
@@ -102,7 +99,8 @@ func status(ctx context.Context, args []string, c console) error {
 	}
 
 	connected := "yes"
-	if _, err := config.Load(where.config); err != nil {
+	settings, err := config.Load(where.config)
+	if err != nil {
 		connected = "no"
 	}
 	automatic := "off"
@@ -114,7 +112,7 @@ func status(ctx context.Context, args []string, c console) error {
 		fmt.Fprintf(c.err, "Battery: %d%% (charging: %t)\n", power.Percent, power.Charging)
 	}
 
-	state, err := store.NewFile(where.state()).Load()
+	state, err := store.NewFile(where.state(), settings.ReceiverURL).Load()
 	if err != nil {
 		return err
 	}

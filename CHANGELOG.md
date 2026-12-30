@@ -12,3 +12,9 @@ The format follows [Keep a Changelog](https://keepachangelog.com), and versions 
 - Automatic backups until the tablet restarts, with read-only access to the notes and limited memory
 - Record battery, memory and processor use for comparison
 - Export one document to a file
+
+### Fixed
+
+- Stop packaging a document at 35 MB, so that a very large one cannot fill the tablet
+- Upload everything after connecting to a different receiver, instead of reporting that it is up to date
+- Confirm a backup only if the checksum calculated by Drive matches, so that an incomplete file is noticed and replaced

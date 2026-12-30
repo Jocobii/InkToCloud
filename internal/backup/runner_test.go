@@ -370,3 +370,25 @@ func TestRunCanceled(t *testing.T) {
 		t.Errorf("Run() error = %v, want %v", err, context.Canceled)
 	}
 }
+
+func TestRunStopsWritingAtTheSizeLimit(t *testing.T) {
+	f := newFixture(t, doc("small", "12345678"), doc("large", "123456789"))
+	f.runner.maxArchive = 8
+
+	f.expect(Options{}, Report{Uploaded: 1, TooLarge: 1, Bytes: 8}, "put small")
+	f.expect(Options{}, Report{Unchanged: 1, TooLarge: 1})
+}
+
+func TestLimitedWriterNeverWritesMore(t *testing.T) {
+	var written strings.Builder
+	w := &limitedWriter{w: &written, left: 5}
+	for _, part := range []string{"123", "456", "45"} {
+		_, err := io.WriteString(w, part)
+		if tooLarge := part == "456"; errors.Is(err, ErrTooLarge) != tooLarge {
+			t.Errorf("Write(%q) error = %v", part, err)
+		}
+	}
+	if got := written.String(); got != "12345" {
+		t.Errorf("wrote %q, want 12345", got)
+	}
+}

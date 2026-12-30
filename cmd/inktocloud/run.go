@@ -38,22 +38,28 @@ func backUp(ctx context.Context, args []string, c console) error {
 	if *auto {
 		return backUpAutomatically(ctx, where, *measured, c)
 	}
-	report, err := runBackup(ctx, where, *only, backup.Options{RetireAll: *confirm}, c)
+	settings, err := loadSettings(where.config)
+	if err != nil {
+		return err
+	}
+	report, err := runBackup(ctx, where, settings, *only, backup.Options{RetireAll: *confirm}, c)
 	printReport(c, report)
 	fmt.Fprintf(c.err, "Peak memory: %s\n", formatBytes(int64(device.PeakMemory())))
 	return err
 }
 
+// loadSettings reads how to reach the receiver.
+func loadSettings(path string) (config.Config, error) {
+	settings, err := config.Load(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return settings, errors.New("this tablet is not connected; run inktocloud connect")
+	}
+	return settings, err
+}
+
 // runBackup performs one run. If only is not empty, it names the only document
 // to back up.
-func runBackup(ctx context.Context, where *places, only string, options backup.Options, c console) (report backup.Report, err error) {
-	settings, err := config.Load(where.config)
-	if errors.Is(err, fs.ErrNotExist) {
-		return report, errors.New("this tablet is not connected; run inktocloud connect")
-	}
-	if err != nil {
-		return report, err
-	}
+func runBackup(ctx context.Context, where *places, settings config.Config, only string, options backup.Options, c console) (report backup.Report, err error) {
 	if err := os.MkdirAll(where.data, 0o700); err != nil {
 		return report, fmt.Errorf("create data folder: %w", err)
 	}
@@ -95,7 +101,7 @@ func runBackup(ctx context.Context, where *places, only string, options backup.O
 
 	client := receiver.NewClient(settings.ReceiverURL, settings.Key, receiver.NewHTTPClient())
 	logger := slog.New(slog.NewTextHandler(c.err, nil))
-	runner := backup.NewRunner(library, client, store.NewFile(where.state()), where.temp(), logger)
+	runner := backup.NewRunner(library, client, store.NewFile(where.state(), settings.ReceiverURL), where.temp(), logger)
 
 	start := time.Now()
 	report, err = runner.Run(ctx, options)

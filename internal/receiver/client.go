@@ -21,10 +21,8 @@ import (
 const (
 	protocolVersion = 1
 
-	// maxArchiveBytes matches the limit in the receiver.
-	maxArchiveBytes = 35 << 20
-	maxAnswerBytes  = 64 << 10
-	maxRedirects    = 5
+	maxAnswerBytes = 64 << 10
+	maxRedirects   = 5
 )
 
 var (
@@ -177,7 +175,7 @@ func (c *Client) order(ctx context.Context, action string, doc *document) error 
 
 // Put creates or replaces the backup of doc.
 func (c *Client) Put(ctx context.Context, doc backup.Document, a backup.Archive) error {
-	if a.Size > maxArchiveBytes {
+	if a.Size > backup.MaxArchiveSize {
 		return backup.ErrTooLarge
 	}
 	body, length, err := c.newPutBody(doc, a)

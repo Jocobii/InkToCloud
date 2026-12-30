@@ -41,7 +41,11 @@ func backUpAutomatically(ctx context.Context, where *places, measured bool, c co
 }
 
 func backUpIfReady(ctx context.Context, where *places, power device.Power, c console) (backup.Report, error) {
-	state, err := store.NewFile(where.state()).Load()
+	settings, err := loadSettings(where.config)
+	if err != nil {
+		return backup.Report{}, err
+	}
+	state, err := store.NewFile(where.state(), settings.ReceiverURL).Load()
 	if err != nil {
 		return backup.Report{}, err
 	}
@@ -53,7 +57,7 @@ func backUpIfReady(ctx context.Context, where *places, power device.Power, c con
 	if !power.Charging {
 		options.MaxSize = maxSizeOnBattery
 	}
-	report, err := runBackup(ctx, where, "", options, c)
+	report, err := runBackup(ctx, where, settings, "", options, c)
 	printReport(c, report)
 	return report, err
 }
