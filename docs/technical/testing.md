@@ -18,6 +18,12 @@ Automated tests prove that the rules work. Only a real tablet proves that backup
 | 2026-12-29 | Back up the whole library: 15 documents, 8.1 MB | Passed in 69.5 s with 17.1 MB of memory and no failures |
 | 2026-12-29 | Back up again with no changes | Passed: nothing was uploaded; it took less than 0.1 s with 10.7 MB of memory |
 | 2026-12-29 | Turn on automatic backups until restart | Passed: the system kept the notes read-only for the program and limited its memory. The first automatic run finished while charging, with nothing to upload |
+| 2026-12-30 | Turn on automatic backups with the stricter protections | Passed: the program confirmed read-only notes, hidden storage devices and limited memory |
+| 2026-12-30 | Delete six documents, and later one, on the tablet | Passed: six at once waited for the owner's confirmation; one was set aside by an automatic run |
+| 2026-12-30 | Install an update with `update-tablet.sh`, from a Mac | Passed, reported by the owner |
+| 2026-12-30 | Leave automatic backups on for 18 hours, mostly asleep | Passed: changed notebooks were uploaded in three to four seconds with the stricter protections. Runs missed while asleep were made up on waking up |
+
+The tablet also woke up briefly by itself while it slept. A run started in one of those moments, was paused with the tablet, and finished when the owner woke it up.
 
 The steps are in [Device tests](device-tests.md).
 
@@ -25,22 +31,19 @@ The steps are in [Device tests](device-tests.md).
 
 These parts pass automated tests on a computer. They have **not** run on a tablet yet:
 
-- Uploading an edited notebook during an automatic run
 - Stopping at 35 MB while packaging a very large document
 - Uploading everything after connecting to a different receiver
 - Detecting an incomplete file in Drive
 - Connecting with the code that `setup` shows
 - Trying failed documents last, and refused ones only once
-- The installation scripts, also over a real SSH connection to a computer
-- Backing up when the owner wakes the tablet, and waiting for the Wi-Fi
-- The stricter protections for automatic runs, added on 2026-12-30
+- Installing for the first time with the script, and uninstalling. Both also ran over a real SSH connection to a computer
 - Keeping one replaced version a day in Drive. This also needs a test in a real Google account
-- Repeated automatic runs over several hours or days
-- Renamed, moved and deleted documents
+- Automatic runs over several days
+- Renamed and moved documents
 - The processor limit
 - Skipping a run because of low battery or missing Wi-Fi
 - Battery use
-- Continuing after losing Wi-Fi or power
+- Continuing after losing Wi-Fi or power, or when the tablet falls asleep during an upload
 
 ## Not tested at all
 
