@@ -22,6 +22,7 @@ Automated tests prove that the rules work. Only a real tablet proves that backup
 | 2026-12-30 | Delete six documents, and later one, on the tablet | Passed: six at once waited for the owner's confirmation; one was set aside by an automatic run |
 | 2026-12-30 | Install an update with `update-tablet.sh`, from a Mac | Passed, reported by the owner |
 | 2026-12-30 | Leave automatic backups on for 18 hours, mostly asleep | Passed: changed notebooks were uploaded in three to four seconds with the stricter protections. Runs missed while asleep were made up on waking up |
+| 2026-12-30 | Update with the ZIP file of a draft release, built by GitHub, from a Mac | Passed: the installer verified the download, recognized the tablet, replaced the program and turned automatic backups on again, with one password |
 
 The tablet also woke up briefly by itself while it slept. A run started in one of those moments, was paused with the tablet, and finished when the owner woke it up.
 
