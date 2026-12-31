@@ -80,6 +80,17 @@ func TestStartAndStop(t *testing.T) {
 		}
 	}
 
+	timer, err := os.ReadFile(filepath.Join(dir, timerUnit))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// A run missed while asleep only starts on waking up if it follows the clock.
+	for _, line := range []string{"OnActiveSec=1s\n", "OnCalendar=*:0/15\n", "WakeSystem=false\n"} {
+		if !strings.Contains(string(timer), line) {
+			t.Errorf("timer does not contain %q", line)
+		}
+	}
+
 	if err := scheduler.Stop(t.Context()); err != nil {
 		t.Fatalf("Stop() error = %v", err)
 	}

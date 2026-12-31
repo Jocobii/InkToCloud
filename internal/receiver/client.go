@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net"
 	"net/http"
 	"net/url"
 	"regexp"
@@ -92,9 +93,33 @@ func NewClient(endpoint, key string, httpClient *http.Client) *Client {
 }
 
 // NewHTTPClient returns an HTTP client that only follows redirects to the
-// Google hosts used by Apps Script.
-func NewHTTPClient() *http.Client {
-	return &http.Client{Timeout: 5 * time.Minute, CheckRedirect: checkRedirect}
+// Google hosts used by Apps Script. While a connection cannot be opened, it tries
+// again for as long as patience.
+func NewHTTPClient(patience time.Duration) *http.Client {
+	transport := http.DefaultTransport.(*http.Transport).Clone()
+	transport.DialContext = retryDial(transport.DialContext, patience, 2*time.Second)
+	return &http.Client{Transport: transport, Timeout: 5 * time.Minute, CheckRedirect: checkRedirect}
+}
+
+type dialFunc func(ctx context.Context, network, address string) (net.Conn, error)
+
+// retryDial makes dial try again after a pause. Nothing has been sent at that
+// point, so repeating it is safe.
+func retryDial(dial dialFunc, patience, pause time.Duration) dialFunc {
+	return func(ctx context.Context, network, address string) (net.Conn, error) {
+		deadline := time.Now().Add(patience)
+		for {
+			conn, err := dial(ctx, network, address)
+			if err == nil || time.Now().Add(pause).After(deadline) {
+				return conn, err
+			}
+			select {
+			case <-ctx.Done():
+				return nil, ctx.Err()
+			case <-time.After(pause):
+			}
+		}
+	}
 }
 
 func checkRedirect(next *http.Request, previous []*http.Request) error {

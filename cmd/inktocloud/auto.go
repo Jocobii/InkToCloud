@@ -21,6 +21,10 @@ const (
 	maxSizeOnBattery  = 10 << 20
 	autoTimeLimit     = 4 * time.Minute
 	maxProtectedLimit = 64 << 20
+
+	// connectionPatience is how long to wait for the Wi-Fi, which takes a moment
+	// to connect when the tablet wakes up.
+	connectionPatience = time.Minute
 )
 
 // backUpAutomatically backs up if the moment is right.
@@ -49,7 +53,11 @@ func backUpIfReady(ctx context.Context, where *places, power device.Power, c con
 	if err != nil {
 		return backup.Report{}, err
 	}
-	if reason := reasonToWait(power, isOnline(), state.LastRun, time.Now()); reason != "" {
+	reason := reasonToWait(power, state.LastRun, time.Now())
+	if reason == "" && !waitUntil(ctx, isOnline, connectionPatience, 2*time.Second) {
+		reason = "there is no Wi-Fi connection"
+	}
+	if reason != "" {
 		return backup.Report{}, fmt.Errorf("%w: %s", errConditions, reason)
 	}
 
@@ -57,23 +65,38 @@ func backUpIfReady(ctx context.Context, where *places, power device.Power, c con
 	if !power.Charging {
 		options.MaxSize = maxSizeOnBattery
 	}
-	report, err := runBackup(ctx, where, settings, "", options, c)
+	report, err := runBackup(ctx, where, settings, "", options, connectionPatience, c)
 	printReport(c, report)
 	return report, err
 }
 
 // reasonToWait returns why an automatic run should not start now, or "".
-func reasonToWait(power device.Power, online bool, last backup.LastRun, now time.Time) string {
+func reasonToWait(power device.Power, last backup.LastRun, now time.Time) string {
 	switch elapsed := now.Sub(last.Finished); {
 	case power.Percent < minBattery && !power.Charging:
 		return fmt.Sprintf("the battery is at %d%%", power.Percent)
-	case !online:
-		return "there is no Wi-Fi connection"
 	// A negative time means that the clock was corrected.
 	case elapsed >= 0 && elapsed < last.Wait():
 		return "waiting longer after several failures"
 	}
 	return ""
+}
+
+// waitUntil calls ready every interval until it returns true. It returns false if
+// that does not happen within patience.
+func waitUntil(ctx context.Context, ready func() bool, patience, interval time.Duration) bool {
+	ctx, cancel := context.WithTimeout(ctx, patience)
+	defer cancel()
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+	for !ready() {
+		select {
+		case <-ctx.Done():
+			return false
+		case <-ticker.C:
+		}
+	}
+	return true
 }
 
 func isOnline() bool {

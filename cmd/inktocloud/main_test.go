@@ -111,21 +111,19 @@ func TestReasonToWait(t *testing.T) {
 	failing := backup.LastRun{Finished: now.Add(-10 * time.Minute), Failures: 3}
 	future := backup.LastRun{Finished: now.Add(time.Hour), Failures: 3}
 	tests := []struct {
-		name   string
-		power  device.Power
-		online bool
-		last   backup.LastRun
-		want   string
+		name  string
+		power device.Power
+		last  backup.LastRun
+		want  string
 	}{
-		{"ready", device.Power{Percent: 30}, true, backup.LastRun{}, ""},
-		{"low battery", device.Power{Percent: 29}, true, backup.LastRun{}, "battery"},
-		{"low battery but charging", device.Power{Percent: 5, Charging: true}, true, backup.LastRun{}, ""},
-		{"no Wi-Fi", device.Power{Percent: 90}, false, backup.LastRun{}, "Wi-Fi"},
-		{"several failures", device.Power{Percent: 90}, true, failing, "failures"},
-		{"clock was corrected", device.Power{Percent: 90}, true, future, ""},
+		{"ready", device.Power{Percent: 30}, backup.LastRun{}, ""},
+		{"low battery", device.Power{Percent: 29}, backup.LastRun{}, "battery"},
+		{"low battery but charging", device.Power{Percent: 5, Charging: true}, backup.LastRun{}, ""},
+		{"several failures", device.Power{Percent: 90}, failing, "failures"},
+		{"clock was corrected", device.Power{Percent: 90}, future, ""},
 	}
 	for _, tt := range tests {
-		got := reasonToWait(tt.power, tt.online, tt.last, now)
+		got := reasonToWait(tt.power, tt.last, now)
 		if (got == "") != (tt.want == "") || !strings.Contains(got, tt.want) {
 			t.Errorf("%s: reasonToWait() = %q, want %q", tt.name, got, tt.want)
 		}
@@ -179,5 +177,17 @@ func TestCleanTempRemovesOnlyArchives(t *testing.T) {
 	left, err := os.ReadDir(dir)
 	if err != nil || len(left) != 1 || left[0].Name() != "mine.txt" {
 		t.Errorf("left = %v (error %v), want only mine.txt", left, err)
+	}
+}
+
+func TestWaitUntil(t *testing.T) {
+	calls := 0
+	connectsLater := func() bool { calls++; return calls == 3 }
+	if !waitUntil(t.Context(), connectsLater, time.Minute, time.Millisecond) {
+		t.Error("waitUntil() = false, want true once ready")
+	}
+	never := func() bool { return false }
+	if waitUntil(t.Context(), never, 5*time.Millisecond, time.Millisecond) {
+		t.Error("waitUntil() = true, want false when it is never ready")
 	}
 }

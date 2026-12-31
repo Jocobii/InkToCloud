@@ -6,10 +6,12 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Jocobii/InkToCloud/internal/backup"
 )
@@ -281,5 +283,38 @@ func TestClientAdjustsNamesTheReceiverWouldRefuse(t *testing.T) {
 	}
 	if want := strings.Repeat("😀", maxNameLength); got.Document.Name != want {
 		t.Errorf("name has %d bytes, want %d", len(got.Document.Name), len(want))
+	}
+}
+
+func TestRetryDialWaitsForTheConnection(t *testing.T) {
+	attempts := 0
+	dial := func(context.Context, string, string) (net.Conn, error) {
+		if attempts++; attempts < 3 {
+			return nil, errors.New("network is unreachable")
+		}
+		conn, _ := net.Pipe()
+		return conn, nil
+	}
+	conn, err := retryDial(dial, time.Minute, time.Millisecond)(t.Context(), "tcp", "example.com:443")
+	if err != nil || conn == nil || attempts != 3 {
+		t.Errorf("connected = %t after %d attempts, error = %v", conn != nil, attempts, err)
+	}
+}
+
+func TestRetryDialGivesUp(t *testing.T) {
+	attempts := 0
+	errOffline := errors.New("network is unreachable")
+	dial := func(context.Context, string, string) (net.Conn, error) {
+		attempts++
+		return nil, errOffline
+	}
+	if _, err := retryDial(dial, 0, time.Minute)(t.Context(), "tcp", ""); !errors.Is(err, errOffline) || attempts != 1 {
+		t.Errorf("without patience: %d attempts, error = %v", attempts, err)
+	}
+
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	if _, err := retryDial(dial, time.Hour, time.Minute)(ctx, "tcp", ""); !errors.Is(err, context.Canceled) {
+		t.Errorf("canceled: error = %v", err)
 	}
 }

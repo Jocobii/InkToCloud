@@ -39,7 +39,9 @@ ssh root@10.11.99.1 '/home/root/inktocloud schedule --until-restart'
 
 First, the program checks that the tablet keeps your notes protected from changes. If it cannot confirm that, it turns nothing on and tells you why.
 
-From now on, the tablet checks for changes every 15 minutes **while it is awake**. It waits if:
+From now on, the tablet checks for changes every 15 minutes while it is awake, and also **when you wake it up** if it slept through a check. It never wakes up by itself.
+
+So the last thing you wrote may only reach your Drive the next time you open the tablet. It also waits if:
 
 - the battery is below 30%
 - there is no Wi-Fi

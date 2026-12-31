@@ -70,7 +70,7 @@ Your notes go from your tablet to your Google account, and nobody else is in bet
 It only reads your notes. For automatic backups, the tablet itself blocks the program from changing them. Still, no software is free of risk, so make another backup first.
 
 **Does it use a lot of battery?**
-We do not know yet. The tests are in progress. It works for a moment every 15 minutes while the tablet is awake, and it never wakes it up.
+We do not know yet. The tests are in progress. It works for a moment every 15 minutes while the tablet is awake, or when you wake it up. It never wakes the tablet by itself.
 
 **What if a notebook gets damaged and the damaged copy is saved?**
 InkToCloud asks Drive to keep one earlier version for each day with changes. See [An older version](docs/help/restore.md#an-older-version).

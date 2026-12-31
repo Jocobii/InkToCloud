@@ -41,7 +41,7 @@ func connect(ctx context.Context, args []string, c console) error {
 	}
 
 	key := newKey()
-	if err := receiver.NewClient(address, key, receiver.NewHTTPClient()).Pair(ctx, code); err != nil {
+	if err := receiver.NewClient(address, key, receiver.NewHTTPClient(0)).Pair(ctx, code); err != nil {
 		return err
 	}
 	if err := config.Save(*path, config.Config{ReceiverURL: address, Key: key}); err != nil {

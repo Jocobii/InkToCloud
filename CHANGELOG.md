@@ -17,6 +17,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com), and versions 
 
 ### Changed
 
+- Automatic backups follow the clock, so a run missed while the tablet slept starts when it wakes up
 - Connecting a tablet needs the code that `setup` shows. Update the receiver and the program together
 - Automatic runs have no access to storage devices, kernel settings or local sockets
 

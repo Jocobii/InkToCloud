@@ -185,7 +185,8 @@ flowchart TD
 
 ### Run conditions
 
-- The timer waits 15 minutes after the previous run ends. It must not wake a sleeping tablet.
+- The timer follows the clock: a run every quarter of an hour. It must not wake a sleeping tablet. If a run was missed while it slept, one starts when the owner wakes it up.
+- A run waits up to 1 minute for the Wi-Fi, because it takes a moment to connect after waking up.
 - The agent must not turn on Wi-Fi.
 - It skips the run below 30% battery, unless the tablet is charging.
 - Documents over 10 MB upload only while charging.
@@ -200,7 +201,7 @@ These are starting values. Measurements on a real tablet may change them.
 | Memory | 64 MB | `MemoryMax`, plus a lower `GOMEMLIMIT` |
 | Processor | 20% of one core, lowest priority | `CPUQuota`, `Nice` |
 | Disk activity | Idle priority | `IOSchedulingClass` |
-| Run time | No new document after 4 minutes; 10 minutes at most | Agent, `TimeoutStartSec` |
+| Run time | No new document after 4 minutes; 12 minutes at most | Agent, `TimeoutStartSec` |
 | Free space | At least 500 MB free to start a run, and only one temporary archive of up to 35 MB at a time | Agent |
 | Upload size | 35 MB per document. Writing the archive stops at that size | Agent and receiver |
 

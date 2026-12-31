@@ -35,7 +35,7 @@ MemoryMax=64M
 CPUQuota=20%
 Nice=19
 IOSchedulingClass=idle
-TimeoutStartSec=10min
+TimeoutStartSec=12min
 NoNewPrivileges=yes
 CapabilityBoundingSet=
 ProtectSystem=strict
@@ -61,8 +61,9 @@ SystemCallArchitectures=native
 
 ```ini
 [Timer]
-OnBootSec=5min
-OnUnitInactiveSec=15min
+OnActiveSec=1s
+OnCalendar=*:0/15
+AccuracySec=1min
 WakeSystem=false
 ```
 

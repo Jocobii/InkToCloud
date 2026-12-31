@@ -44,7 +44,7 @@ func backUp(ctx context.Context, args []string, c console) error {
 	if err != nil {
 		return err
 	}
-	report, err := runBackup(ctx, where, settings, *only, backup.Options{RetireAll: *confirm}, c)
+	report, err := runBackup(ctx, where, settings, *only, backup.Options{RetireAll: *confirm}, 0, c)
 	printReport(c, report)
 	fmt.Fprintf(c.err, "Peak memory: %s\n", formatBytes(int64(device.PeakMemory())))
 	return err
@@ -60,8 +60,8 @@ func loadSettings(path string) (config.Config, error) {
 }
 
 // runBackup performs one run. If only is not empty, it names the only document
-// to back up.
-func runBackup(ctx context.Context, where *places, settings config.Config, only string, options backup.Options, c console) (report backup.Report, err error) {
+// to back up. patience is how long to keep trying to reach the receiver.
+func runBackup(ctx context.Context, where *places, settings config.Config, only string, options backup.Options, patience time.Duration, c console) (report backup.Report, err error) {
 	if err := checkDataDir(where); err != nil {
 		return report, err
 	}
@@ -104,7 +104,7 @@ func runBackup(ctx context.Context, where *places, settings config.Config, only 
 		options.Only = doc.ID
 	}
 
-	client := receiver.NewClient(settings.ReceiverURL, settings.Key, receiver.NewHTTPClient())
+	client := receiver.NewClient(settings.ReceiverURL, settings.Key, receiver.NewHTTPClient(patience))
 	logger := slog.New(slog.NewTextHandler(c.err, nil))
 	runner := backup.NewRunner(library, client, store.NewFile(where.state(), settings.ReceiverURL), where.temp(), logger)
 

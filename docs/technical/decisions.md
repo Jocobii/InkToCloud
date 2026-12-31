@@ -12,7 +12,7 @@ What was chosen, what was not, and why.
 | D2 | Each owner deploys their own receiver | No shared server or data, but setup has one more step |
 | D3 | One-way backup | No sync conflicts; restore is manual |
 | D4 | The tablet decides the folder structure | Predictable layout; organizing in Drive is not kept |
-| D5 | Scheduled runs instead of a daemon | No idle cost; backups may lag by about 15 minutes of awake time |
+| D5 | Scheduled runs instead of a daemon | No idle cost; backups lag by up to 15 minutes, or until the tablet is next woken up |
 | D6 | Editable originals before PDF | Recovery works first; phones cannot open backups in v1 |
 | D7 | One code base, with support enabled per tested model | Wider reach without claiming untested support; volunteers with other models are needed |
 | D8 | Go with no third-party runtime dependencies | Smaller attack surface; some code is written by hand |
