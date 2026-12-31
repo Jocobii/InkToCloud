@@ -52,7 +52,7 @@ If something is wrong, delete the draft and use a new version number. Never move
 Anyone can check that GitHub built a file from this repository:
 
 ```sh
-gh attestation verify inktocloud-VERSION-paper-pro.zip --repo Jocobii/InkToCloud
+gh attestation verify inktocloud-VERSION-remarkable.zip --repo Jocobii/InkToCloud
 ```
 
 ## Code standards

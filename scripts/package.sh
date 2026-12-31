@@ -15,7 +15,7 @@ printf '%s' "$version" | grep -Eqx 'v[0-9]+\.[0-9]+\.[0-9]+(-(alpha|beta|rc)\.[0
   fail 'the version must look like v0.1.0 or v0.1.0-alpha.1'
 
 out=dist/release
-name=inktocloud-$version-paper-pro
+name=inktocloud-$version-remarkable
 rm -rf "$out"
 mkdir -p "$out/$name/receiver"
 

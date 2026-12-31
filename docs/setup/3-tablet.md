@@ -17,7 +17,7 @@ Some characters look almost the same: `l` (lowercase L), `1` (one) and `I` (uppe
 ## Get the program
 
 1. Open the [releases page](https://github.com/Jocobii/InkToCloud/releases) and select the newest version.
-2. Under **Assets**, download the file that ends in `paper-pro.zip`.
+2. Under **Assets**, download the file that ends in `remarkable.zip`.
 3. Open the downloaded file to unzip it. You get a folder with the same name.
 4. Open the **Terminal** app. Type `cd` and a space, drag that folder onto the window, and press Enter.
 
