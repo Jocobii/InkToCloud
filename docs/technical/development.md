@@ -49,7 +49,7 @@ GitHub runs the tests on every push to `main` and every pull request. It also lo
 
 If something is wrong, delete the draft and use a new version number. Never move a tag that was published.
 
-Anyone can check that GitHub built a file from this repository:
+Anyone can check that GitHub built a file from this repository, if it was public when the tag was created:
 
 ```sh
 gh attestation verify inktocloud-VERSION-remarkable.zip --repo Jocobii/InkToCloud
