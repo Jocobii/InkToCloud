@@ -19,7 +19,7 @@
 | Someone else tries to pair | Only the owner opens pairing, for 30 minutes, and only the owner sees the code | None significant |
 | A stranger learns the URL | Without the key they cannot save, read or change anything | They could send enough requests to use up the owner's daily Apps Script quota, which stops backups until the next day. Archiving the deployment and creating a new one ends it |
 | Someone guesses requests | Key of at least 256 random bits | None significant |
-| A malicious release | Planned: reviewed changes, checksums and signed build provenance | The owner must install from the official source |
+| A malicious release | GitHub builds it from a tag on `main` after all checks pass, signs where it was built, and a person publishes it. The installer verifies the checksum | A checksum in the same download does not stop someone who takes over the GitHub account. The owner must install from the official page |
 | The Google account is breached | Recommend two-step verification | Backups are not end-to-end encrypted in v1 |
 
 ## Service sandbox

@@ -93,12 +93,12 @@ reset
 script install.sh 'yes\nhttps://example\ny\n'
 check 'first install succeeds' [ "$status" = 0 ]
 check 'it connects, backs up and turns on automatic backups' \
-  calls_are 'help,connect,run,schedule --until-restart,'
+  calls_are 'version,connect,run,schedule --until-restart,'
 check 'the owner can type the URL' [ "$(cat "$WORK/url")" = https://example ]
 
 script install.sh 'n\n'
 check 'an update asks for no URL' calls_are \
-  'help,connect,run,schedule --until-restart,help,run,'
+  'version,connect,run,schedule --until-restart,version,run,'
 check 'an update succeeds' [ "$status" = 0 ]
 
 reset
@@ -110,7 +110,7 @@ installed
 touch "$WORK/automatic"
 script install.sh ''
 check 'an update pauses automatic backups and turns them on again' \
-  calls_are 'help,unschedule,run,schedule --until-restart,'
+  calls_are 'version,unschedule,run,schedule --until-restart,'
 check 'an update replaces the program' same "$WORK/release/inktocloud" "$HOME_DIR/inktocloud"
 
 reset
@@ -143,7 +143,7 @@ for change in 'reMarkable Chiappa/machine' 'IMG_VERSION="3.30.0.0"/os-release'; 
   check "an untested tablet gets a warning: ${change%/*}" says 'WARNING: nobody has tested'
   check 'and nothing changes without a yes' unchanged
   script install.sh 'yes\n'
-  check 'after a yes it is installed without automatic backups' calls_are 'help,run,'
+  check 'after a yes it is installed without automatic backups' calls_are 'version,run,'
 done
 
 reset

@@ -14,10 +14,10 @@ ssh root@10.11.99.1 '/home/root/inktocloud unschedule'
 
 ## Remove it from the tablet
 
-Connect the tablet with the USB cable. In Terminal, go to the InkToCloud folder as you did to install it, and run:
+Connect the tablet with the USB cable. In Terminal, go to the folder that you downloaded, as you did to install it, and run:
 
 ```sh
-./scripts/uninstall.sh
+sh uninstall.sh
 ```
 
 It turns off automatic backups, forgets the connection and deletes the program and its own files, one by one. It does not touch your notebooks.

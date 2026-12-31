@@ -140,7 +140,7 @@ install_program() {
     fail 'the program could not be copied; the earlier version was not changed'
   copied=$(on_tablet "sha256sum $PROGRAM.new 2>/dev/null || openssl dgst -sha256 -r $PROGRAM.new" |
     cut -d ' ' -f 1) || copied=
-  if [ "$copied" != "$sum" ] || ! on_tablet "$PROGRAM.new help >/dev/null"; then
+  if [ "$copied" != "$sum" ] || ! new_version=$(on_tablet "$PROGRAM.new version"); then
     on_tablet "rm -f $PROGRAM.new" || true
     fail 'the copy does not work on the tablet; the earlier version was not changed'
   fi
@@ -149,7 +149,7 @@ install_program() {
       fail 'automatic backups could not be stopped; the earlier version was not changed'
   fi
   on_tablet "mv $PROGRAM.new $PROGRAM" || fail 'the program could not be replaced'
-  ok 'Program copied and verified'
+  ok "Program copied and verified: $new_version"
 }
 
 connect_to_drive() {

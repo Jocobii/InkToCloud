@@ -3,7 +3,7 @@
 **Back up your reMarkable notebooks to your own Google Drive, and get them back still editable.**
 
 > [!WARNING]
-> **In development. There is no release yet.**
+> **In development. This is an early version for testing.**
 >
 > - You use InkToCloud **at your own risk**. It comes without warranty.
 > - It has only been tested on **one Paper Pro with system version 3.29.1.0**.

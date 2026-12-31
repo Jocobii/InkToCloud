@@ -17,15 +17,43 @@ To test, build and install your changes on a connected tablet, run `./scripts/up
 
 | Script | Purpose |
 |---|---|
-| `scripts/install.sh` | Installs or updates a program that is already built. Releases will include it |
+| `scripts/install.sh` | Installs or updates a program that is already built. Releases include it |
 | `scripts/update-tablet.sh` | Tests and builds this folder, and then runs `install.sh` |
 | `scripts/uninstall.sh` | Removes InkToCloud from the tablet |
 | `scripts/tablet.sh` | What the others share. Not run directly |
+| `scripts/package.sh` | Builds the files of a release, without publishing them |
 | `scripts/test.sh` | Tests the scripts without a tablet |
 
 Tested models and system versions are listed at the top of `scripts/install.sh`. On others, it shows a warning, needs a `yes` every time, and does not turn on automatic backups.
 
 For the reMarkable 1 and 2, use `GOARCH=arm GOARM=7`. Neither has been tested.
+
+## Automatic checks
+
+GitHub runs the tests on every push to `main` and every pull request. It also looks for known vulnerabilities in Go, and runs the script tests on Linux and macOS. The workflows are in `.github/workflows`. Other people's actions are pinned to an exact commit.
+
+## Publish a release
+
+1. In `CHANGELOG.md`, move what is new to a section such as `## 0.1.0-alpha.2 - 2027-01-15`. The release takes its notes from there.
+2. Commit, push to `main` and wait until the checks pass.
+3. Create the tag and push it:
+
+   ```sh
+   git tag v0.1.0-alpha.2
+   git push origin v0.1.0-alpha.2
+   ```
+
+4. GitHub repeats the checks and prepares a **draft**. Nobody else can see it yet.
+5. Download the ZIP file from the draft and install it on a tablet. Record the result in [Testing](testing.md).
+6. Read the notes and select **Publish release**.
+
+If something is wrong, delete the draft and use a new version number. Never move a tag that was published.
+
+Anyone can check that GitHub built a file from this repository:
+
+```sh
+gh attestation verify inktocloud-VERSION-paper-pro.zip --repo Jocobii/InkToCloud
+```
 
 ## Code standards
 
@@ -107,9 +135,4 @@ Supporting packages stay in `internal/`, as the [Go module layout guide](https:/
 
 Failure cases that matter most, some still without a test: Wi-Fi lost mid-upload, power loss while saving state, full disk, full Drive, a notebook edited while packaging, invalid metadata, duplicate or unusual names, and a document whose parent folder is missing.
 
-> [!NOTE]
-> Automatic checks and releases are not set up yet. This is the plan.
-
-Every pull request will run formatting, static analysis, tests with the race detector, vulnerability checks, and ARM64 and ARMv7 builds.
-
-Releases will follow [Semantic Versioning](https://semver.org). GitHub Actions will build them from a tag and publish checksums and build provenance. Third-party actions will be pinned to a full commit hash.
+Versions follow [Semantic Versioning](https://semver.org).

@@ -31,4 +31,4 @@ on_tablet "
 " || fail 'InkToCloud could not be removed completely'
 
 ok 'InkToCloud was removed from the tablet.'
-say 'To close it in Google too, see docs/help/uninstall.md.'
+say "To close it in Google too, see $GUIDES/help/uninstall.md"

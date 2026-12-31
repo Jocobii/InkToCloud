@@ -11,5 +11,6 @@ command -v go >/dev/null || {
 }
 go test ./...
 CGO_ENABLED=0 GOOS=linux GOARCH=arm64 \
-  go build -trimpath -ldflags='-s -w' -o dist/inktocloud ./cmd/inktocloud
+  go build -trimpath -ldflags="-s -w -X main.version=development-$(git describe --always --dirty 2>/dev/null || echo unknown)" \
+  -o dist/inktocloud ./cmd/inktocloud
 exec ./scripts/install.sh --program dist/inktocloud "$@"

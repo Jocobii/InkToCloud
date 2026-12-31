@@ -1,6 +1,6 @@
 # Security policy
 
-InkToCloud is in development and has no supported release yet. Security reports are welcome anyway.
+InkToCloud is in development. Only the newest release gets security fixes.
 
 ## Report a problem privately
 
@@ -10,7 +10,7 @@ Please include:
 
 - what someone could do because of the problem
 - the steps to repeat it
-- the tablet model, its system version and the InkToCloud commit
+- the tablet model, its system version and the InkToCloud version
 
 Do not include real notebooks, passwords, keys or web app URLs.
 

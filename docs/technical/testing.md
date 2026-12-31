@@ -55,7 +55,7 @@ These parts pass automated tests on a computer. They have **not** run on a table
 
 ## Report a test
 
-Include the model, the exact system version from **Settings > General > Software**, the InkToCloud commit, what you did and what happened. Never include notebooks, document names, the receiver URL or `config.json`.
+Include the model, the exact system version from **Settings > General > Software**, the InkToCloud version (`inktocloud version`), what you did and what happened. Never include notebooks, document names, the receiver URL or `config.json`.
 
 ## Assumptions
 

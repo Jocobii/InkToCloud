@@ -22,6 +22,9 @@ const (
 	exitConditions = 3
 )
 
+// version is set when a release is built.
+var version = "development"
+
 const usage = `InkToCloud backs up reMarkable documents. In development: do not rely on it.
 
 Usage:
@@ -38,6 +41,7 @@ Commands:
   disconnect                  Stop automatic backups and forget the receiver
   export --name "Document"    Write one document to standard output as an .rmdoc archive
   measurements                Compare battery use with and without backups
+  version                     Show the version of this program
 `
 
 // errConditions means that this is not a good moment for an automatic backup.
@@ -96,6 +100,10 @@ func dispatch(ctx context.Context, args []string, c console) error {
 	name := args[0]
 	if name == "help" || name == "-h" || name == "--help" {
 		_, err := io.WriteString(c.out, usage)
+		return err
+	}
+	if name == "version" || name == "--version" {
+		_, err := fmt.Fprintln(c.out, version)
 		return err
 	}
 	command, found := commands[name]

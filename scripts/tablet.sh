@@ -4,6 +4,8 @@
 # The address of the tablet when it is connected with the USB cable.
 TABLET=${INKTOCLOUD_TABLET:-root@10.11.99.1}
 
+GUIDES=https://github.com/Jocobii/InkToCloud/blob/main/docs
+
 PROGRAM=/home/root/inktocloud
 CONFIG_DIR=/home/root/.config/inktocloud
 DATA_DIR=/home/root/.local/share/inktocloud
@@ -42,7 +44,7 @@ open_connection() {
   say 'Type its password if asked. Nothing appears while you type.'
   ssh -o ControlMaster=yes -o ControlPath="$SOCKET_DIR/ssh" -o ControlPersist=600 \
     -o ConnectTimeout=10 -o ServerAliveInterval=15 "$TABLET" true ||
-    fail 'could not connect to the tablet; see docs/help/troubleshooting.md'
+    fail "could not connect to the tablet; see $GUIDES/help/troubleshooting.md"
 }
 
 close_connection() {

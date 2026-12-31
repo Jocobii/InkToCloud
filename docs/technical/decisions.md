@@ -28,7 +28,7 @@ What was chosen, what was not, and why.
 | Receiver tooling (planned) | `clasp`, TypeScript in check-only mode, ESLint | Version control and type checks without compiled output |
 | Local state | JSON file | Small, readable and enough for one writer |
 | Packaging (planned) | Vellum package | Installs through reManager |
-| Automation (planned) | GitHub Actions | Tests and releases beside the code |
+| Automation | GitHub Actions | Tests and releases beside the code |
 
 ### Alternatives considered
 

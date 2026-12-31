@@ -9,7 +9,7 @@
 Before the first public release:
 
 - [x] Warn on models and system versions that have not been tested, and ask for a `yes`
-- [ ] Build and publish the program from a tag, with checksums
+- [x] Build the program from a tag, with checksums, as a draft that a person publishes
 - [ ] Share a Google project that people can copy instead of pasting code
 - [ ] Follow the setup guides from zero, on another Google account
 - [ ] Finish the M1 trial, including the battery comparison and a restore of a long notebook and a PDF

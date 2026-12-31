@@ -16,20 +16,12 @@ Some characters look almost the same: `l` (lowercase L), `1` (one) and `I` (uppe
 
 ## Get the program
 
-<!--
-RELEASE: when the first release exists, put the download first:
-1. Open the latest release: https://github.com/Jocobii/InkToCloud/releases/latest
-2. Download the file for your tablet: FILE NAME
-3. Unzip it and run ./install.sh, which checks the SHA-256. The archive must contain
-   install.sh, uninstall.sh, tablet.sh, inktocloud and SHA256SUMS.
-Then move the steps below to docs/technical/development.md.
--->
+1. Open the [releases page](https://github.com/Jocobii/InkToCloud/releases) and select the newest version.
+2. Under **Assets**, download the file that ends in `paper-pro.zip`.
+3. Open the downloaded file to unzip it. You get a folder with the same name.
+4. Open the **Terminal** app. Type `cd` and a space, drag that folder onto the window, and press Enter.
 
-> A ready-made download is planned. For now, you build the program on your computer. These commands are for Mac and Linux.
-
-1. Install Go 1.27 or later from [go.dev/dl](https://go.dev/dl/).
-2. On the [InkToCloud page](https://github.com/Jocobii/InkToCloud), select **Code > Download ZIP** and open the downloaded file.
-3. Open the **Terminal** app. Type `cd` and a space, drag the InkToCloud folder onto the window, and press Enter.
+The commands are for Mac and Linux. To build the program yourself instead, see [Development](../technical/development.md).
 
 ## Install it
 
@@ -41,7 +33,7 @@ Then move the steps below to docs/technical/development.md.
 3. In the same Terminal window, run:
 
    ```sh
-   ./scripts/update-tablet.sh
+   sh install.sh
    ```
 
 4. If it asks whether you want to continue connecting, type `yes`.
@@ -51,7 +43,7 @@ Then move the steps below to docs/technical/development.md.
 8. When it asks for the **code**, type the one that **setup** shows now. An earlier code does not work.
 9. Wait for the first backup, and choose whether to turn on automatic backups.
 
-The script shows where InkToCloud was tested and which tablet you have. To continue you must type `yes`, because you install it at your own risk. If nobody has tested your model or system version, it also shows a warning, and automatic backups stay off.
+First, the script checks that the download is complete. Then it shows where InkToCloud was tested and which tablet you have. To continue you must type `yes`, because you install it at your own risk. If nobody has tested your model or system version, it also shows a warning, and automatic backups stay off.
 
 **You should see:** "Done. You can unplug the cable."
 
