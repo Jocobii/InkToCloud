@@ -43,6 +43,10 @@ The commands are for Mac and Linux. To build the program yourself instead, see [
 8. When it asks for the **code**, type the one that **setup** shows now. An earlier code does not work.
 9. Wait for the first backup, and choose whether to turn on automatic backups.
 
+This example shows a first installation. Your address, code and numbers will be different:
+
+![Running install.sh, typing the password and yes, pasting the web app URL, typing the code, and turning on automatic backups](../images/install.gif)
+
 First, the script checks that the download is complete. Then it shows where InkToCloud was tested and which tablet you have. To continue you must type `yes`, because you install it at your own risk. If nobody has tested your model or system version, it also shows a warning, and automatic backups stay off.
 
 **You should see:** "Done. You can unplug the cable."
